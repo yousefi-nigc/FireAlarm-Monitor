@@ -19,8 +19,10 @@
 | `hardware/pcb/` | شماتیک و PCB |
 | `firmware/` | فریمور برد (STM32F407 + W5500) |
 | `server/` | تنظیمات سرور و داشبورد |
+| `survey/` | فرم بازدید پنل‌ها |
 
 ## اسناد
 
 - [مشخصات فنی برد — نسخه 0.1](docs/01-hardware-spec.md)
 - [فهرست قطعات — نسخه 0.1](hardware/bom/BOM_v0.1.csv)
+- [فرم بازدید پنل‌ها — نسخه 0.1](survey/Panel_Survey_v0.1.xlsx) (Excel)

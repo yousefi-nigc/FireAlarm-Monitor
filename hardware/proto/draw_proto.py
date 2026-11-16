@@ -162,7 +162,7 @@ def sheet1(d):
     grid(d, ["F1", "D1", "D2", "C1", "C2", "C3", "R30", "R31", "C30"], 7, -3, per_row=9)
     ic(d, "U5", 2, -13, {"5": "left", "4": "left", "2": "left", "1": "right", "6": "right", "3": "right"})
     grid(d, ["R3", "C4", "D3", "L1", "R1", "R2", "C5", "C6"], 13, -12)
-    ic(d, "U6", 2, -22, {"3": "left", "1": "left", "2": "right", "4": "right"})
+    ic(d, "U6", 2, -22, {"3": "left", "1": "left", "2": "right"})
     grid(d, ["C7", "C8", "C9", "R4", "LED1", "JP2"], 13, -21)
 
 

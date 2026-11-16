@@ -32,3 +32,7 @@ fp-info-cache
 # OS
 Thumbs.db
 desktop.ini
+
+# Server / simulator secrets
+.gateway_token
+__pycache__/

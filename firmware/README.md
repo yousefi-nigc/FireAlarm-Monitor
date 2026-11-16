@@ -4,80 +4,73 @@
 
 ```
 firmware/
-├── cubemx/FAM-GW.ioc        پروژه STM32CubeMX (پایه‌ها، کلاک، پریفرال‌ها)
-├── app/                     لایه کاربردی — مستقل از HAL، قابل تست
-│   ├── app_config.h         ثابت‌ها: زمان‌ها، کلیدهای پیام، پیش‌فرض‌های شبکه
-│   ├── board_io.h           رابط سخت‌افزار (ورودی، LED، Watchdog، زمان، MAC)
-│   ├── net_if.h             رابط شبکه (اتصال، ارسال)
-│   ├── inputs.c/.h          Debounce ورودی‌ها (200ms)
-│   ├── event_queue.c/.h     صف ذخیره و ارسال رویدادها هنگام قطع شبکه
-│   ├── telemetry.c/.h       ساخت پیام‌های JSON طبق docs/04-message-format.md
-│   └── app.c/.h             منطق اصلی: رویداد فوری، Heartbeat هر 30 ثانیه، LED ها
-├── port/                    پیاده‌سازی روی برد واقعی
-│   ├── board_io_stm32.c     با HAL و نام‌های تولیدشده CubeMX
-│   └── net_w5500_mqtt.c     W5500 + کتابخانه WIZnet ioLibrary (DHCP، MQTT) + SNTP
+├── cubemx/                      پروژه تولیدشده با STM32CubeMX 6.18 (پکیج FW_F4 V1.28.3)
+│   ├── FAM-GW.ioc               تنظیمات پایه‌ها، کلاک و پریفرال‌ها
+│   ├── Core/                    کد CubeMX — main.c و stm32f4xx_it.c در بخش‌های USER CODE ویرایش شده‌اند
+│   ├── Drivers/                 HAL و CMSIS
+│   └── Projects/MDK-ARM/        پروژه Keil: FAM-GW.uvprojx
+├── app/                         لایه کاربردی — مستقل از HAL، قابل تست
+│   ├── app_config.h             ثابت‌ها: زمان‌ها، کلیدهای پیام، پیش‌فرض‌های شبکه
+│   ├── board_io.h               رابط سخت‌افزار (ورودی، LED، Watchdog، زمان، MAC)
+│   ├── net_if.h                 رابط شبکه (اتصال، ارسال)
+│   ├── inputs.c/.h              Debounce ورودی‌ها (200ms)
+│   ├── event_queue.c/.h         صف ذخیره و ارسال رویدادها هنگام قطع شبکه
+│   ├── telemetry.c/.h           ساخت پیام‌های JSON طبق docs/04-message-format.md
+│   └── app.c/.h                 منطق اصلی: رویداد فوری، Heartbeat هر 30 ثانیه، LED ها
+├── port/                        پیاده‌سازی روی برد واقعی
+│   ├── board_io_stm32.c         با HAL و نام‌های تولیدشده CubeMX
+│   └── net_w5500_mqtt.c         W5500 + کتابخانه WIZnet (DHCP، MQTT) + SNTP
+├── lib/ioLibrary_Driver/        کتابخانه رسمی WIZnet (MIT) — نسخه e179197، 2026-10-08
 └── test/
-    ├── test_app.c           42 تست واحد با برد و شبکه جعلی
-    └── sim/                 فایل‌های اجرای تست در شبیه‌ساز Keil
+    ├── test_app.c               42 تست واحد با برد و شبکه جعلی
+    └── sim/                     فایل‌های اجرای تست در شبیه‌ساز Keil
 ```
 
-## وضعیت آزمون
+## وضعیت
 
 | بخش | وضعیت |
 |---|---|
-| `app/` | با Arm Compiler 6 (Keil MDK 5.42) برای Cortex-M4 **بدون خطا و هشدار** کامپایل شد. **42 تست از 42 تست** در شبیه‌ساز Keil قبول شد. |
-| `port/` | هنوز کامپایل نشده؛ به فایل‌های تولیدشده CubeMX و کتابخانه ioLibrary نیاز دارد. |
+| تست واحد `app/` | **42 از 42** در شبیه‌ساز Cortex-M4 در Keil قبول شد |
+| کل فریمور | با Arm Compiler 6.23 (Keil MDK 5.42) **بدون خطا** ساخته شد — Code = 41KB از 1MB فلش. 20 هشدار فقط در HAL شرکت ST و کتابخانه WIZnet است، نه کد پروژه. |
+| روی برد واقعی | **هنوز اجرا نشده** — برد ساخته نشده است |
 
-تست‌ها این موارد را پوشش می‌دهند: Debounce و رد کردن نویز کوتاه، سرریز شمارنده زمان،
-صف رویداد و حذف قدیمی‌ترین در حالت پر، قالب دقیق JSON، تبدیل ولتاژ 24V، ذخیره رویداد هنگام
-قطع شبکه و ارسال به ترتیب پس از اتصال، Heartbeat، برچسب زمانی، و LED خطا.
+## ساخت پروژه
 
-## اتصال به پروژه CubeMX (بعد از Generate Code)
+`firmware/cubemx/Projects/MDK-ARM/FAM-GW.uvprojx` را در Keil باز کنید و Build بزنید.
+پک STM32F4 در Keil لازم نیست (فایل‌های لازم در Drivers هست)، ولی برای دیباگ و پروگرام با
+ST-Link نصب `Keil::STM32F4xx_DFP` از Pack Installer توصیه می‌شود.
 
-1. **پک STM32F4 را در Keil نصب کنید:** در Pack Installer، بسته `Keil::STM32F4xx_DFP`
-   (الان فقط پک STM32F1 نصب است).
-2. **کتابخانه WIZnet:** مخزن [ioLibrary_Driver](https://github.com/Wiznet/ioLibrary_Driver) را
-   دانلود کنید و این پوشه‌ها را به پروژه اضافه کنید:
-   - `Ethernet/` (فایل‌های `wizchip_conf.c`، `socket.c`، `W5500/w5500.c`)
-   - `Internet/DHCP/dhcp.c`
-   - `Internet/MQTT/` (همه فایل‌های `MQTTPacket` و `MQTTClient.c` و `mqtt_interface.c`)
-   - در `wizchip_conf.h` مقدار `_WIZCHIP_` باید **W5500** باشد.
-3. فایل‌های `app/*.c` و `port/*.c` را به پروژه Keil اضافه کنید و مسیرهای `app/` و ioLibrary را به
-   Include Path بیفزایید.
-4. در `Core/Src/main.c` (داخل بخش‌های USER CODE تا با Generate بعدی پاک نشوند):
+تغییرهایی که روی پروژه تولیدشده انجام شده:
 
-```c
-/* USER CODE BEGIN Includes */
-#include "app.h"
-#include "board_io.h"
-/* USER CODE END Includes */
+1. **کامپایلر:** CubeMX پروژه را برای Arm Compiler 5 ساخت که نصب نیست؛ در `FAM-GW.uvprojx`
+   روی **Arm Compiler 6** گذاشته شد.
+2. **گروه‌های App، Port و ioLibrary** با مسیرهای Include و تعریف `_WIZCHIP_=5500` اضافه شدند
+   (کتابخانه WIZnet به‌طور پیش‌فرض روی W6300 است). فایل `MQTTFormat.c` عمداً اضافه نشده.
+3. **main.c:** فراخوانی `app_init()` و `app_poll()` در بخش‌های USER CODE.
+4. **stm32f4xx_it.c:** فراخوانی `bio_tick_1ms()` و `net_tick_1ms()` در SysTick_Handler.
 
-/* USER CODE BEGIN 2 */
-app_init();
-/* USER CODE END 2 */
+> اگر دوباره در CubeMX دکمه Generate Code را زدید، بعد از آن بررسی کنید که کامپایلر هنوز
+> Arm Compiler 6 باشد و گروه‌های App، Port و ioLibrary سر جایشان باشند.
 
-/* inside while (1) */
-/* USER CODE BEGIN 3 */
-app_poll();
-/* USER CODE END 3 */
+## کار باقی‌مانده در CubeMX (با رابط گرافیکی)
 
-/* USER CODE BEGIN 4 */
-void HAL_SYSTICK_Callback(void)
-{
-    bio_tick_1ms();
-    net_tick_1ms();
-}
-/* USER CODE END 4 */
-```
+**کلاک RTC:** در تولید کد خودکار، CubeMX کلاک RTC را روی **LSI** (نوسان‌ساز داخلی، کم‌دقت)
+گذاشت، در حالی که برد کریستال 32.768kHz دارد. برای اصلاح:
 
-> اگر Timebase روی TIM6 است، `HAL_SYSTICK_Callback` به‌طور پیش‌فرض صدا زده نمی‌شود. در آن صورت این
-> دو تابع را در `HAL_TIM_PeriodElapsedCallback` برای TIM6 صدا بزنید.
+1. `FAM-GW.ioc` را در CubeMX باز کنید.
+2. در برگه **Clock Configuration**، در بخش RTC Clock Mux گزینه **LSE** را انتخاب کنید.
+3. Generate Code بزنید و نکته بالا را بررسی کنید.
 
-5. پیش از اولین اجرا، در `app/app_config.h` این مقادیر را تنظیم کنید (تا صفحه وب تنظیمات ساخته شود):
-   - `APP_DEFAULT_SERVER_IP`: آدرس IP کامپیوتری که ThingsBoard روی آن اجرا می‌شود
-   - `APP_DEFAULT_TOKEN`: Access Token دستگاه در ThingsBoard
-   - `APP_DEFAULT_CLIENT_ID`: کد ساختمان، مثلاً `TEH-001`
-   - `APP_DEFAULT_NTP_IP`: سرور زمان شبکه
+تا آن موقع سیستم کار می‌کند، چون ساعت هر 6 ساعت از سرور زمان شبکه (SNTP) اصلاح می‌شود.
+
+## تنظیم پیش از اولین اجرا
+
+در `app/app_config.h` (تا صفحه وب تنظیمات ساخته شود):
+
+- `APP_DEFAULT_SERVER_IP`: آدرس IP کامپیوتری که ThingsBoard روی آن اجرا می‌شود
+- `APP_DEFAULT_TOKEN`: Access Token دستگاه در ThingsBoard
+- `APP_DEFAULT_CLIENT_ID`: کد ساختمان، مثلاً `TEH-001`
+- `APP_DEFAULT_NTP_IP`: سرور زمان شبکه
 
 ## نکته Watchdog
 

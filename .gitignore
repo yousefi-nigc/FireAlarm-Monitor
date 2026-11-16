@@ -7,7 +7,6 @@
 *.map
 *.__i
 *._ia
-*.htm
 *.lnp
 *.dep
 *.uvguix.*
@@ -36,3 +35,9 @@ desktop.ini
 # Server / simulator secrets
 .gateway_token
 __pycache__/
+
+# Keil build output of the generated project
+firmware/cubemx/Projects/MDK-ARM/FAM-GW/
+firmware/cubemx/Projects/MDK-ARM/build_log.txt
+firmware/cubemx/Projects/MDK-ARM/RTE/
+firmware/cubemx/Projects/MDK-ARM/*.uvguix.*

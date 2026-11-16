@@ -1,0 +1,262 @@
+/*
+ * net_if.h on the FAM-GW board: W5500 + WIZnet ioLibrary_Driver
+ * (https://github.com/Wiznet/ioLibrary_Driver):
+ *   Ethernet/  wizchip_conf, socket, W5500     (set _WIZCHIP_ to W5500)
+ *   Internet/DHCP/  DHCP client
+ *   Internet/MQTT/  Paho embedded MQTT client + mqtt_interface
+ * Time is synchronised with a minimal SNTP request on a UDP socket.
+ *
+ * Sockets: 0 = DHCP, 1 = MQTT, 2 = SNTP.
+ */
+#include <string.h>
+#include "main.h"
+#include "net_if.h"
+#include "board_io.h"
+#include "wizchip_conf.h"
+#include "socket.h"
+#include "dhcp.h"
+#include "MQTTClient.h"
+#include "mqtt_interface.h"
+
+#define SOCK_DHCP            0
+#define SOCK_MQTT            1
+#define SOCK_SNTP            2
+#define SNTP_LOCAL_PORT      12300u
+#define NTP_UNIX_OFFSET      2208988800ull   /* seconds 1900 -> 1970 */
+#define RECONNECT_MS         5000u
+#define LINK_CHECK_MS        500u
+#define SNTP_RETRY_MS        60000u
+#define SNTP_RESYNC_MS       (6u * 3600u * 1000u)
+#define MQTT_CMD_TIMEOUT_MS  1000u
+
+extern SPI_HandleTypeDef hspi1;
+
+static const net_config_t *s_cfg;
+static wiz_NetInfo   s_info;
+static net_state_t   s_state = NET_DOWN;
+static bool          s_link, s_ip_ok;
+static uint32_t      s_t_link, s_t_retry, s_t_sntp, s_t_dhcp_sec;
+static bool          s_time_ok;
+static uint8_t       s_dhcp_buf[548];
+static Network       s_net;
+static MQTTClient    s_mqtt;
+static unsigned char s_tx[512], s_rx[256];
+
+/* ------------------------------------------------- W5500 SPI callbacks */
+
+static void cs_sel(void)   { HAL_GPIO_WritePin(W5500_CS_GPIO_Port, W5500_CS_Pin, GPIO_PIN_RESET); }
+static void cs_desel(void) { HAL_GPIO_WritePin(W5500_CS_GPIO_Port, W5500_CS_Pin, GPIO_PIN_SET); }
+
+static uint8_t spi_rb(void)
+{
+    uint8_t tx = 0xFF, rx = 0;
+    HAL_SPI_TransmitReceive(&hspi1, &tx, &rx, 1, 10);
+    return rx;
+}
+
+static void spi_wb(uint8_t b) { HAL_SPI_Transmit(&hspi1, &b, 1, 10); }
+static void spi_rbuf(uint8_t *p, uint16_t n) { HAL_SPI_Receive(&hspi1, p, n, 50); }
+static void spi_wbuf(uint8_t *p, uint16_t n) { HAL_SPI_Transmit(&hspi1, p, n, 50); }
+
+/* ------------------------------------------------------------- MQTT */
+
+static void mqtt_close(void)
+{
+    if (s_mqtt.isconnected) {
+        MQTTDisconnect(&s_mqtt);
+    }
+    s_mqtt.isconnected = 0;
+    close(SOCK_MQTT);
+}
+
+static void mqtt_try_connect(void)
+{
+    MQTTPacket_connectData opt = MQTTPacket_connectData_initializer;
+
+    NewNetwork(&s_net, SOCK_MQTT);
+    if (ConnectNetwork(&s_net, (uint8_t *)s_cfg->server_ip, s_cfg->server_port) != SOCK_OK) {
+        close(SOCK_MQTT);
+        bio_log("server %u.%u.%u.%u unreachable\r\n", s_cfg->server_ip[0],
+                s_cfg->server_ip[1], s_cfg->server_ip[2], s_cfg->server_ip[3]);
+        return;
+    }
+    MQTTClientInit(&s_mqtt, &s_net, MQTT_CMD_TIMEOUT_MS, s_tx, sizeof s_tx, s_rx, sizeof s_rx);
+    opt.MQTTVersion = 4;
+    opt.clientID.cstring = (char *)s_cfg->client_id;
+    opt.username.cstring = (char *)s_cfg->token;
+    opt.keepAliveInterval = 60;
+    opt.cleansession = 1;
+    if (MQTTConnect(&s_mqtt, &opt) != SUCCESS) {
+        bio_log("MQTT connect refused (check token)\r\n");
+        mqtt_close();
+    }
+}
+
+/* ------------------------------------------------------------- SNTP */
+
+static void sntp_request(void)
+{
+    uint8_t pkt[48];
+
+    memset(pkt, 0, sizeof pkt);
+    pkt[0] = 0x1B;                       /* LI = 0, version 3, mode 3 (client) */
+    close(SOCK_SNTP);
+    if (socket(SOCK_SNTP, Sn_MR_UDP, SNTP_LOCAL_PORT, 0) == SOCK_SNTP) {
+        sendto(SOCK_SNTP, pkt, sizeof pkt, (uint8_t *)s_cfg->ntp_ip, 123);
+    }
+}
+
+static void sntp_poll(void)
+{
+    uint8_t pkt[56], ip[4];
+    uint16_t port;
+    int32_t n;
+
+    if (getSn_SR(SOCK_SNTP) != SOCK_UDP || getSn_RX_RSR(SOCK_SNTP) == 0u) {
+        return;
+    }
+    n = recvfrom(SOCK_SNTP, pkt, sizeof pkt, ip, &port);
+    if (n >= 48) {
+        /* transmit timestamp: seconds at byte 40, fraction at byte 44 */
+        uint64_t sec  = ((uint64_t)pkt[40] << 24) | ((uint32_t)pkt[41] << 16) | ((uint32_t)pkt[42] << 8) | pkt[43];
+        uint64_t frac = ((uint64_t)pkt[44] << 24) | ((uint32_t)pkt[45] << 16) | ((uint32_t)pkt[46] << 8) | pkt[47];
+        if (sec > NTP_UNIX_OFFSET) {
+            bio_set_unix_ms((sec - NTP_UNIX_OFFSET) * 1000u + ((frac * 1000u) >> 32));
+            s_time_ok = true;
+            bio_log("time synchronised\r\n");
+        }
+    }
+    close(SOCK_SNTP);
+}
+
+/* ---------------------------------------------------------- public API */
+
+void net_init(const net_config_t *cfg, const uint8_t mac[6])
+{
+    uint8_t sizes[8] = { 2, 2, 2, 2, 2, 2, 2, 2 };   /* 2 KB per socket */
+
+    s_cfg = cfg;
+    HAL_GPIO_WritePin(W5500_RST_GPIO_Port, W5500_RST_Pin, GPIO_PIN_RESET);
+    HAL_Delay(2);
+    HAL_GPIO_WritePin(W5500_RST_GPIO_Port, W5500_RST_Pin, GPIO_PIN_SET);
+    HAL_Delay(60);
+
+    reg_wizchip_cs_cbfunc(cs_sel, cs_desel);
+    reg_wizchip_spi_cbfunc(spi_rb, spi_wb);
+    reg_wizchip_spiburst_cbfunc(spi_rbuf, spi_wbuf);
+    wizchip_init(sizes, sizes);
+
+    /* short TCP timeouts: 200 ms x 3 retries, so a dead server fails fast */
+    setRTR(2000);
+    setRCR(3);
+
+    memset(&s_info, 0, sizeof s_info);
+    memcpy(s_info.mac, mac, 6);
+    if (cfg->use_dhcp) {
+        s_info.dhcp = NETINFO_DHCP;
+        wizchip_setnetinfo(&s_info);
+        DHCP_init(SOCK_DHCP, s_dhcp_buf);
+    } else {
+        s_info.dhcp = NETINFO_STATIC;
+        memcpy(s_info.ip, cfg->static_ip, 4);
+        memcpy(s_info.sn, cfg->static_mask, 4);
+        memcpy(s_info.gw, cfg->static_gw, 4);
+        wizchip_setnetinfo(&s_info);
+        s_ip_ok = true;
+    }
+    s_t_retry = HAL_GetTick() - RECONNECT_MS;
+}
+
+void net_poll(void)
+{
+    uint32_t now = HAL_GetTick();
+
+    if ((uint32_t)(now - s_t_link) >= LINK_CHECK_MS) {
+        bool link = (wizphy_getphylink() == PHY_LINK_ON);
+        s_t_link = now;
+        if (link != s_link) {
+            s_link = link;
+            bio_log("ethernet link %s\r\n", link ? "up" : "down");
+            if (!link) {
+                mqtt_close();
+            }
+        }
+    }
+    if (!s_link) {
+        s_state = NET_DOWN;
+        return;
+    }
+
+    if (s_cfg->use_dhcp) {
+        if ((uint32_t)(now - s_t_dhcp_sec) >= 1000u) {
+            s_t_dhcp_sec = now;
+            DHCP_time_handler();
+        }
+        switch (DHCP_run()) {
+        case DHCP_IP_ASSIGN:
+        case DHCP_IP_CHANGED:
+        case DHCP_IP_LEASED:
+            if (!s_ip_ok) {
+                getIPfromDHCP(s_info.ip);
+                bio_log("DHCP address %u.%u.%u.%u\r\n", s_info.ip[0], s_info.ip[1],
+                        s_info.ip[2], s_info.ip[3]);
+            }
+            s_ip_ok = true;
+            break;
+        case DHCP_FAILED:
+            s_ip_ok = false;
+            break;
+        default:
+            break;
+        }
+    }
+    if (!s_ip_ok) {
+        s_state = NET_LINK_UP;
+        return;
+    }
+
+    /* time */
+    if ((uint32_t)(now - s_t_sntp) >= (s_time_ok ? SNTP_RESYNC_MS : SNTP_RETRY_MS)) {
+        s_t_sntp = now;
+        sntp_request();
+    }
+    sntp_poll();
+
+    /* MQTT session */
+    if (!s_mqtt.isconnected && (uint32_t)(now - s_t_retry) >= RECONNECT_MS) {
+        s_t_retry = now;
+        mqtt_try_connect();
+    }
+    if (s_mqtt.isconnected) {
+        if (MQTTYield(&s_mqtt, 1) != SUCCESS || getSn_SR(SOCK_MQTT) != SOCK_ESTABLISHED) {
+            mqtt_close();
+        }
+    }
+    s_state = s_mqtt.isconnected ? NET_CONNECTED : NET_LINK_UP;
+}
+
+net_state_t net_state(void) { return s_state; }
+
+bool net_publish(const char *topic, const char *payload, size_t len)
+{
+    MQTTMessage m;
+
+    if (s_state != NET_CONNECTED) {
+        return false;
+    }
+    memset(&m, 0, sizeof m);
+    m.qos = QOS1;
+    m.retained = 0;
+    m.payload = (void *)payload;
+    m.payloadlen = len;
+    if (MQTTPublish(&s_mqtt, topic, &m) != SUCCESS) {
+        mqtt_close();
+        s_state = NET_LINK_UP;
+        return false;
+    }
+    return true;
+}
+
+void net_get_ip(uint8_t ip[4]) { getSIPR(ip); }
+
+void net_tick_1ms(void) { MilliTimer_Handler(); }

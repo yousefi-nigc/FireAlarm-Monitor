@@ -1,0 +1,49 @@
+/*
+ * FAM-GW firmware - application configuration.
+ * All timing values are in milliseconds.
+ * Message keys follow docs/04-message-format.md.
+ */
+#ifndef APP_CONFIG_H
+#define APP_CONFIG_H
+
+#define APP_FW_VERSION          "0.1.0"
+
+/* Inputs: 8 isolated inputs + tamper switch as channel 8 */
+#define APP_NUM_INPUTS          8u
+#define APP_CH_TAMPER           8u
+#define APP_NUM_CHANNELS        9u
+
+#define APP_INPUT_POLL_MS       10u      /* sample period of the inputs        */
+#define APP_DEBOUNCE_MS         200u     /* a change must be stable this long   */
+#define APP_HEARTBEAT_MS        30000u   /* full state every 30 s               */
+#define APP_V24_SAMPLE_MS       1000u    /* 24 V measurement period             */
+#define APP_FACTORY_HOLD_MS     10000u   /* hold factory button 10 s            */
+#define APP_NET_LOST_ERROR_MS   300000u  /* ERROR LED after 5 min without server */
+
+/* Store-and-forward queue (RAM). Oldest entry is dropped when full. */
+#define APP_EVENT_QUEUE_LEN     64u
+
+/* 24 V sense: 100k / 10k divider into a 12-bit ADC with 3.3 V reference.
+ * Result is in tenths of a volt to avoid floating point in printf. */
+#define APP_V24_DIV_NUM         110u
+#define APP_V24_DIV_DEN         10u
+#define APP_ADC_VREF_MV         3300u
+#define APP_ADC_FULL_SCALE      4095u
+
+/* MQTT topics (ThingsBoard device API) */
+#define APP_TOPIC_TELEMETRY     "v1/devices/me/telemetry"
+#define APP_TOPIC_ATTRIBUTES    "v1/devices/me/attributes"
+
+/* Telemetry keys of inputs IN1..IN8, then tamper */
+#define APP_INPUT_KEYS { "fire", "fault", "ac_fail", "battery_low", \
+                         "in5", "in6", "in7", "in8", "tamper" }
+
+/* Defaults until the configuration web page and flash storage exist */
+#define APP_DEFAULT_SERVER_IP   { 192, 168, 1, 100 }
+#define APP_DEFAULT_SERVER_PORT 1883u
+#define APP_DEFAULT_CLIENT_ID   "TEH-000"
+#define APP_DEFAULT_TOKEN       "PUT_DEVICE_ACCESS_TOKEN_HERE"
+#define APP_DEFAULT_NTP_IP      { 192, 168, 1, 1 }
+#define APP_USE_DHCP            1
+
+#endif /* APP_CONFIG_H */

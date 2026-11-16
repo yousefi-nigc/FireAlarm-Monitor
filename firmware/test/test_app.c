@@ -10,12 +10,16 @@
 #include "app.h"
 #include "app_config.h"
 #include "board_io.h"
+#include "boot_core.h"
+#include "crc32.h"
 #include "config_store.h"
 #include "event_log.h"
 #include "event_queue.h"
 #include "flash_if.h"
 #include "inputs.h"
 #include "net_if.h"
+#include "ota.h"
+#include "ota_layout.h"
 #include "telemetry.h"
 #include "web_config.h"
 
@@ -55,14 +59,17 @@ void bio_log(const char *fmt, ...) { (void)fmt; }
 #define FAKE_CFG_SIZE   (2u * FL_SECTOR_SIZE)
 static uint8_t f_flash[FAKE_FLASH_SIZE];
 static uint8_t f_cfg_flash[FAKE_CFG_SIZE];
+#define FAKE_OTA_SIZE   (4u * FL_SECTOR_SIZE)    /* header sector + 12 KB image */
+static uint8_t f_ota_flash[FAKE_OTA_SIZE];
 static bool    f_flash_present = true;
 
-static void fake_flash_erase_all(void) { memset(f_flash, 0xFF, sizeof f_flash); memset(f_cfg_flash, 0xFF, sizeof f_cfg_flash); }
+static void fake_flash_erase_all(void) { memset(f_flash, 0xFF, sizeof f_flash); memset(f_cfg_flash, 0xFF, sizeof f_cfg_flash); memset(f_ota_flash, 0xFF, sizeof f_ota_flash); }
 
 static uint8_t *fmap(uint32_t addr, uint32_t len)
 {
     if (addr + len <= FAKE_FLASH_SIZE) return &f_flash[addr];
     if (addr >= APP_CFG_BASE && addr + len <= APP_CFG_BASE + FAKE_CFG_SIZE) return &f_cfg_flash[addr - APP_CFG_BASE];
+    if (addr >= OTA_EXT_HDR && addr + len <= OTA_EXT_HDR + FAKE_OTA_SIZE) return &f_ota_flash[addr - OTA_EXT_HDR];
     return NULL;
 }
 
@@ -95,7 +102,11 @@ bool fl_erase_sector(uint32_t addr)
 
 /* ---------------------------------------------------------- fake network */
 static net_state_t f_net = NET_DOWN;
-static char  f_last_topic[40], f_last_payload[400];
+static char  f_last_topic[48], f_last_payload[400];
+static char  f_log[3000];                 /* every publish: "topic payload|" */
+static int   f_subs;
+static bool  f_chunk_req;
+static unsigned long f_req_id, f_req_n;
 static int   f_publish_count, f_attr_count;
 
 void net_init(const net_config_t *cfg, const uint8_t mac[6]) { (void)cfg; (void)mac; }
@@ -109,8 +120,14 @@ bool net_publish(const char *topic, const char *payload, size_t len)
     snprintf(f_last_topic, sizeof f_last_topic, "%s", topic);
     snprintf(f_last_payload, sizeof f_last_payload, "%.*s", (int)len, payload);
     if (strcmp(topic, APP_TOPIC_ATTRIBUTES) == 0) f_attr_count++; else f_publish_count++;
+    if (strlen(f_log) + strlen(topic) + len + 3u < sizeof f_log) {
+        strcat(f_log, topic); strcat(f_log, " "); strncat(f_log, payload, len); strcat(f_log, "|");
+    }
+    if (sscanf(topic, "v2/fw/request/%lu/chunk/%lu", &f_req_id, &f_req_n) == 2) f_chunk_req = true;
     return true;
 }
+void net_set_rx_handler(net_rx_cb_t cb) { (void)cb; }
+bool net_subscribe(const char *topic_filter) { (void)topic_filter; f_subs++; return f_net == NET_CONNECTED; }
 
 static void run_ms(uint32_t ms) { uint32_t end = f_now + ms; while (f_now < end) { f_now += 5; app_poll(); } }
 
@@ -345,12 +362,207 @@ static void test_web(void)
     CHECK(http("GET /", AUTH_NEW, NULL) == 200);
 }
 
+/* ------------------------------------------------ OTA + bootloader tests */
+#define IMG_SIZE 6000u
+static uint8_t g_img[IMG_SIZE];
+static uint8_t f_int[16384];                       /* fake internal application flash */
+static int     f_kicks;
+static bool    f_int_fail;
+
+static bool fi_erase(uint32_t a, uint32_t n) { if (a < OTA_APP_BASE || a - OTA_APP_BASE + n > sizeof f_int) return false; memset(&f_int[a - OTA_APP_BASE], 0xFF, n); return true; }
+static bool fi_prog(uint32_t a, const void *b, uint32_t n)
+{
+    const uint8_t *p = (const uint8_t *)b; uint32_t i;
+    if (f_int_fail || a < OTA_APP_BASE || a - OTA_APP_BASE + n > sizeof f_int) return false;
+    for (i = 0; i < n; i++) f_int[a - OTA_APP_BASE + i] &= p[i];
+    return true;
+}
+static bool fi_read(uint32_t a, void *b, uint32_t n) { memcpy(b, &f_int[a - OTA_APP_BASE], n); return true; }
+static void f_kick(void) { f_kicks++; }
+static const boot_ops_t k_boot = { fl_read, fl_program, fi_erase, fi_prog, fi_read, f_kick, OTA_APP_BASE, sizeof f_int };
+
+static void make_image(void)
+{
+    uint32_t i, sp = 0x20001000u, rst = OTA_APP_BASE + 0x101u;
+    for (i = 0; i < IMG_SIZE; i++) g_img[i] = (uint8_t)(i * 7u + 3u);
+    memcpy(&g_img[0], &sp, 4);
+    memcpy(&g_img[4], &rst, 4);
+}
+
+static void attrs(const char *title, const char *ver, uint32_t size, const char *cks, const char *algo)
+{
+    char js[300];
+    int n = snprintf(js, sizeof js, "{\"shared\":{\"fw_title\":\"%s\",\"fw_version\":\"%s\",\"fw_size\":%lu,"
+                     "\"fw_checksum\":\"%s\",\"fw_checksum_algorithm\":\"%s\"}}", title, ver, (unsigned long)size, cks, algo);
+    ota_on_message("v1/devices/me/attributes/response/1", 35, (const uint8_t *)js, (size_t)n);
+}
+
+/* Answer chunk requests like ThingsBoard until none is pending. */
+static int serve_chunks(int max)
+{
+    int served = 0;
+    while (f_chunk_req && served < max) {
+        char topic[48];
+        uint32_t off = (uint32_t)f_req_n * OTA_CHUNK_SIZE;
+        uint32_t n = (IMG_SIZE - off) < OTA_CHUNK_SIZE ? (IMG_SIZE - off) : OTA_CHUNK_SIZE;
+        int tl = snprintf(topic, sizeof topic, "v2/fw/response/%lu/chunk/%lu", f_req_id, f_req_n);
+        f_chunk_req = false;
+        ota_on_message(topic, (size_t)tl, &g_img[off], n);
+        served++;
+    }
+    return served;
+}
+
+static uint8_t ota_state_byte(void) { return f_ota_flash[OTA_STATE_OFFSET]; }
+
+static void test_ota(void)
+{
+    char cks[12], cks_le[12];
+    uint32_t crc, t;
+    ota_hdr_t h;
+
+    make_image();
+    crc = crc32_calc(g_img, IMG_SIZE);
+    snprintf(cks, sizeof cks, "%08lx", (unsigned long)crc);
+    snprintf(cks_le, sizeof cks_le, "%02x%02x%02x%02x", (unsigned)(crc & 0xFF), (unsigned)((crc >> 8) & 0xFF),
+             (unsigned)((crc >> 16) & 0xFF), (unsigned)(crc >> 24));
+
+    /* connect: subscriptions, current version, attribute request */
+    fake_flash_erase_all();
+    f_now = 1000; f_net = NET_CONNECTED; f_log[0] = '\0'; f_subs = 0; f_chunk_req = false;
+    ota_init();
+    ota_on_connect();
+    CHECK(f_subs == 3);
+    CHECK(strstr(f_log, "\"current_fw_version\":\"" APP_FW_VERSION "\"") != NULL);
+    CHECK(strstr(f_log, "v1/devices/me/attributes/request/1 {\"sharedKeys\"") != NULL);
+
+    /* same version as running: nothing happens */
+    f_log[0] = '\0';
+    attrs(OTA_TITLE, APP_FW_VERSION, IMG_SIZE, cks, "CRC32");
+    CHECK(f_log[0] == '\0' && !ota_busy());
+
+    /* full download of a new version (checksum in little-endian hex, as some servers send it) */
+    attrs(OTA_TITLE, "0.2.0", IMG_SIZE, cks_le, "CRC32");
+    CHECK(ota_busy() && strstr(f_log, "DOWNLOADING") != NULL);
+    CHECK(serve_chunks(20) == 6);                         /* 6000 bytes = 6 chunks */
+    CHECK(!ota_busy());
+    CHECK(strstr(f_log, "VERIFIED") != NULL && strstr(f_log, "UPDATING") != NULL);
+    CHECK(strstr(f_log, "FAILED") == NULL);
+    CHECK(ota_reboot_pending(&t));
+    memcpy(&h, f_ota_flash, sizeof h);
+    CHECK(h.magic == OTA_MAGIC && h.size == IMG_SIZE && h.crc == crc && strcmp(h.version, "0.2.0") == 0);
+    CHECK(h.state == OTA_ST_READY);
+
+    /* bootloader installs it */
+    memset(f_int, 0x5A, sizeof f_int);                    /* old application */
+    f_kicks = 0;
+    CHECK(boot_check_and_install(&k_boot) == BOOT_INSTALLED);
+    CHECK(memcmp(f_int, g_img, IMG_SIZE) == 0);
+    CHECK(ota_state_byte() == OTA_ST_INSTALLED);
+    CHECK(f_kicks > 0);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_NOTHING);   /* only once */
+
+    /* the new application reports UPDATED once and confirms */
+    {
+        ota_hdr_t hh;
+        memcpy(&hh, f_ota_flash, sizeof hh);
+        memset(hh.version, 0, sizeof hh.version);
+        strcpy(hh.version, APP_FW_VERSION);               /* pretend we are the new version */
+        hh.hdr_crc = crc32_calc(&hh, OTA_HDR_CRC_LEN);
+        memset(f_ota_flash, 0xFF, FL_SECTOR_SIZE);
+        memcpy(f_ota_flash, &hh, sizeof hh);
+    }
+    ota_init();
+    f_log[0] = '\0';
+    ota_on_connect();
+    CHECK(strstr(f_log, "\"fw_state\":\"UPDATED\"") != NULL);
+    CHECK(ota_state_byte() == OTA_ST_CONFIRMED);
+    ota_init();
+    f_log[0] = '\0';
+    ota_on_connect();
+    CHECK(strstr(f_log, "UPDATED") == NULL);              /* reported only once */
+
+    /* wrong checksum: FAILED, nothing marked READY */
+    fake_flash_erase_all();
+    ota_init(); f_log[0] = '\0'; f_chunk_req = false;
+    attrs(OTA_TITLE, "0.3.0", IMG_SIZE, "12345678", "CRC32");
+    serve_chunks(20);
+    CHECK(strstr(f_log, "checksum mismatch") != NULL && !ota_reboot_pending(NULL));
+    CHECK(ota_state_byte() == 0xFFu);
+
+    /* wrong title and unsupported algorithm are refused before downloading */
+    ota_init(); f_log[0] = '\0'; f_chunk_req = false;
+    attrs("OTHER-DEVICE", "0.3.0", IMG_SIZE, cks, "CRC32");
+    CHECK(strstr(f_log, "wrong firmware title") != NULL && !f_chunk_req);
+    ota_init(); f_log[0] = '\0';
+    attrs(OTA_TITLE, "0.3.0", IMG_SIZE, "abc", "SHA256");
+    CHECK(strstr(f_log, "CRC32") != NULL && !f_chunk_req);
+
+    /* image linked for the wrong address is refused */
+    {
+        uint32_t bad = 0x08000101u, c2;
+        char k2[12];
+        memcpy(&g_img[4], &bad, 4);
+        c2 = crc32_calc(g_img, IMG_SIZE);
+        snprintf(k2, sizeof k2, "%08lx", (unsigned long)c2);
+        ota_init(); f_log[0] = '\0'; f_chunk_req = false;
+        attrs(OTA_TITLE, "0.3.0", IMG_SIZE, k2, "CRC32");
+        serve_chunks(20);
+        CHECK(strstr(f_log, "0x08008000") != NULL && !ota_reboot_pending(NULL));
+        make_image();
+    }
+
+    /* server stops answering: retried, then FAILED */
+    ota_init(); f_log[0] = '\0'; f_chunk_req = false;
+    attrs(OTA_TITLE, "0.4.0", IMG_SIZE, cks, "CRC32");
+    serve_chunks(2);
+    f_chunk_req = false;
+    for (t = 0; t < 5u; t++) { f_now += OTA_CHUNK_TIMEOUT + 1u; ota_poll(f_now); }
+    CHECK(strstr(f_log, "chunk timeout") != NULL && !ota_busy());
+
+    /* link lost during download: waits, then resumes where it stopped */
+    ota_init(); f_log[0] = '\0'; f_chunk_req = false;
+    attrs(OTA_TITLE, "0.5.0", IMG_SIZE, cks, "CRC32");
+    serve_chunks(3);
+    f_net = NET_LINK_UP; f_chunk_req = false;
+    for (t = 0; t < 10u; t++) { f_now += OTA_CHUNK_TIMEOUT + 1u; ota_poll(f_now); }
+    CHECK(ota_busy());                                    /* no timeout while offline */
+    f_net = NET_CONNECTED;
+    attrs(OTA_TITLE, "0.5.0", IMG_SIZE, cks, "CRC32");     /* re-announced after reconnect */
+    ota_poll(f_now);
+    CHECK(f_chunk_req && f_req_n == 3u);
+    serve_chunks(20);
+    CHECK(ota_reboot_pending(NULL) && strstr(f_log, "FAILED") == NULL);
+
+    /* bootloader: corrupted image is refused and marked BAD, old app kept */
+    f_ota_flash[FL_SECTOR_SIZE + 100u] ^= 0xFFu;
+    memset(f_int, 0x5A, sizeof f_int);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_BAD_IMAGE);
+    CHECK(ota_state_byte() == OTA_ST_BAD && f_int[0] == 0x5Au);
+
+    /* bootloader: copy fails -> stays READY for the next boot */
+    fake_flash_erase_all();
+    ota_init(); f_log[0] = '\0'; f_chunk_req = false;
+    attrs(OTA_TITLE, "0.6.0", IMG_SIZE, cks, "CRC32");
+    serve_chunks(20);
+    f_int_fail = true;
+    CHECK(boot_check_and_install(&k_boot) == BOOT_INSTALL_FAILED);
+    CHECK(ota_state_byte() == OTA_ST_READY);
+    f_int_fail = false;
+    CHECK(boot_check_and_install(&k_boot) == BOOT_INSTALLED);   /* next boot succeeds */
+
+    CHECK(boot_vectors_ok(0x20020000u, 0x08008101u, OTA_APP_BASE, OTA_APP_MAX_SIZE));
+    CHECK(!boot_vectors_ok(0xFFFFFFFFu, 0xFFFFFFFFu, OTA_APP_BASE, OTA_APP_MAX_SIZE));   /* erased flash */
+    CHECK(!boot_vectors_ok(0x20020000u, 0x08008100u, OTA_APP_BASE, OTA_APP_MAX_SIZE));  /* not Thumb */
+}
+
 static void test_app_flow(void)
 {
     app_status_t st;
 
     fake_flash_erase_all();
     f_now = 1000; f_channels = 0; f_net = NET_DOWN; f_unix = 0;
+    f_publish_count = 0; f_attr_count = 0;
     app_init();
     run_ms(1000);
     app_get_status(&st);
@@ -412,6 +624,7 @@ int main(void)
     test_elog();
     test_config();
     test_web();
+    test_ota();
     test_app_flow();
     printf("tests: %d passed, %d failed\n", g_test_pass, g_test_fail);
     g_test_done = 1;

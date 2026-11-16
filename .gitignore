@@ -41,3 +41,6 @@ firmware/cubemx/Projects/MDK-ARM/FAM-GW/
 firmware/cubemx/Projects/MDK-ARM/build_log.txt
 firmware/cubemx/Projects/MDK-ARM/RTE/
 firmware/cubemx/Projects/MDK-ARM/*.uvguix.*
+firmware/bootloader/FAM-BOOT/
+firmware/bootloader/build_log.txt
+firmware/bootloader/*.uvguix.*

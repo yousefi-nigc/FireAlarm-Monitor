@@ -5,6 +5,7 @@
 #include "config_store.h"
 #include "event_log.h"
 #include "inputs.h"
+#include "ota.h"
 #include "telemetry.h"
 #include "web_config.h"
 
@@ -143,6 +144,7 @@ static void poll_net(uint32_t now)
         if (g.last_net != NET_CONNECTED) {
             bio_log("server connected, %u queued\r\n", (unsigned)elog_count(&g.log));
             send_attributes();
+            ota_on_connect();
             g.t_heartbeat = now - APP_HEARTBEAT_MS;   /* heartbeat right away */
         }
         flush_queue();
@@ -187,6 +189,9 @@ static void poll_ui(uint32_t now)
         if (web_reboot_pending(&saved_at) && (uint32_t)(now - saved_at) >= APP_REBOOT_DELAY_MS) {
             bio_reboot();
         }
+        if (ota_reboot_pending(&saved_at) && (uint32_t)(now - saved_at) >= APP_REBOOT_DELAY_MS) {
+            bio_reboot();                     /* the bootloader installs the new image */
+        }
     }
 }
 
@@ -200,6 +205,8 @@ void app_init(void)
     } else {
         bio_log("event log: flash not found, using RAM\r\n");
     }
+    ota_init();
+    net_set_rx_handler(ota_on_message);
     inputs_init(&g.in, APP_NUM_CHANNELS, APP_DEBOUNCE_MS, bio_read_channels());
     g.v24_dv = tm_v24_from_adc(bio_read_v24_raw());
     if (!bio_read_mac(g.mac)) {
@@ -230,6 +237,7 @@ void app_poll(void)
     poll_inputs(now);
     poll_v24(now);
     poll_net(now);
+    ota_poll(now);
     poll_ui(now);
     bio_watchdog_kick();     /* only reached while the main loop is alive */
 }

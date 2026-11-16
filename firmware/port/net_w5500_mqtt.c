@@ -41,7 +41,8 @@ static bool          s_time_ok;
 static uint8_t       s_dhcp_buf[548];
 static Network       s_net;
 static MQTTClient    s_mqtt;
-static unsigned char s_tx[512], s_rx[256];
+static unsigned char s_tx[512], s_rx[1400];   /* rx holds a 1 KB firmware chunk + header */
+static net_rx_cb_t   s_rx_cb;
 
 /* ------------------------------------------------- W5500 SPI callbacks */
 
@@ -259,6 +260,24 @@ bool net_publish(const char *topic, const char *payload, size_t len)
         return false;
     }
     return true;
+}
+
+static void on_message(MessageData *md)
+{
+    if (s_rx_cb != NULL) {
+        s_rx_cb(md->topicName->lenstring.data, (size_t)md->topicName->lenstring.len,
+                (const uint8_t *)md->message->payload, md->message->payloadlen);
+    }
+}
+
+void net_set_rx_handler(net_rx_cb_t cb) { s_rx_cb = cb; }
+
+bool net_subscribe(const char *topic_filter)
+{
+    if (!s_mqtt.isconnected) {
+        return false;
+    }
+    return MQTTSubscribe(&s_mqtt, topic_filter, QOS1, on_message) == SUCCESS;
 }
 
 void net_get_ip(uint8_t ip[4]) { getSIPR(ip); }

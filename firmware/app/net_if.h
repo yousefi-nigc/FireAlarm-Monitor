@@ -32,6 +32,12 @@ void        net_init(const net_config_t *cfg, const uint8_t mac[6]);
 void        net_poll(void);          /* call often; handles DHCP and reconnects */
 net_state_t net_state(void);
 bool        net_publish(const char *topic, const char *payload, size_t len);
+
+/* Incoming MQTT messages (payload may be binary, not zero-terminated). */
+typedef void (*net_rx_cb_t)(const char *topic, size_t topic_len,
+                            const uint8_t *payload, size_t len);
+void        net_set_rx_handler(net_rx_cb_t cb);
+bool        net_subscribe(const char *topic_filter);   /* per session */
 void        net_get_ip(uint8_t ip[4]);
 
 /* Call every 1 ms (from the SysTick callback). */

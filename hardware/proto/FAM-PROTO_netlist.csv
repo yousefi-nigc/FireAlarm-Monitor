@@ -1,0 +1,293 @@
+Designator,Pin,Pin name,Net,Sheet
+C1,+,+,+24V_P,1 Power
+C1,-,-,GND,1 Power
+C2,1,1,+24V_P,1 Power
+C2,2,2,GND,1 Power
+C3,1,1,+24V_P,1 Power
+C3,2,2,GND,1 Power
+C30,1,1,V24_SENSE,1 Power
+C30,2,2,GND,1 Power
+C4,1,1,N_CB,1 Power
+C4,2,2,N_SW,1 Power
+C5,1,1,+5V,1 Power
+C5,2,2,GND,1 Power
+C6,1,1,+5V,1 Power
+C6,2,2,GND,1 Power
+C7,1,1,+5V,1 Power
+C7,2,2,GND,1 Power
+C8,+,+,+3V3,1 Power
+C8,-,-,GND,1 Power
+C9,1,1,+3V3,1 Power
+C9,2,2,GND,1 Power
+D1,A,A,N_F1,1 Power
+D1,K,K,+24V_P,1 Power
+D2,A,A,GND,1 Power
+D2,K,K,+24V_P,1 Power
+D3,A,A,GND,1 Power
+D3,K,K,N_SW,1 Power
+F1,1,1,+24V_IN,1 Power
+F1,2,2,N_F1,1 Power
+J1,1,+24V,+24V_IN,1 Power
+J1,2,0V,GND,1 Power
+JP2,1,1,+5V,1 Power
+JP2,2,2,DISCO_5V,1 Power
+L1,1,1,N_SW,1 Power
+L1,2,2,+5V,1 Power
+LED1,A,A,N_LEDPWR,1 Power
+LED1,K,K,GND,1 Power
+R1,1,1,+5V,1 Power
+R1,2,2,N_FB,1 Power
+R2,1,1,N_FB,1 Power
+R2,2,2,GND,1 Power
+R3,1,1,+24V_P,1 Power
+R3,2,2,N_EN,1 Power
+R30,1,1,+24V_P,1 Power
+R30,2,2,V24_SENSE,1 Power
+R31,1,1,V24_SENSE,1 Power
+R31,2,2,GND,1 Power
+R4,1,1,+3V3,1 Power
+R4,2,2,N_LEDPWR,1 Power
+U5,1,CB,N_CB,1 Power
+U5,2,GND,GND,1 Power
+U5,3,FB,N_FB,1 Power
+U5,4,EN,N_EN,1 Power
+U5,5,VIN,+24V_P,1 Power
+U5,6,SW,N_SW,1 Power
+U6,1,GND,GND,1 Power
+U6,2,VOUT,+3V3,1 Power
+U6,3,VIN,+5V,1 Power
+U6,4,TAB,+3V3,1 Power
+C111,1,1,IN1,2 Inputs
+C111,2,2,GND,2 Inputs
+C112,1,1,IN2,2 Inputs
+C112,2,2,GND,2 Inputs
+C113,1,1,IN3,2 Inputs
+C113,2,2,GND,2 Inputs
+C114,1,1,IN4,2 Inputs
+C114,2,2,GND,2 Inputs
+C115,1,1,IN5,2 Inputs
+C115,2,2,GND,2 Inputs
+C116,1,1,IN6,2 Inputs
+C116,2,2,GND,2 Inputs
+C117,1,1,IN7,2 Inputs
+C117,2,2,GND,2 Inputs
+C118,1,1,IN8,2 Inputs
+C118,2,2,GND,2 Inputs
+D101,A,A,IN1-,2 Inputs
+D101,K,K,N_A1,2 Inputs
+D102,A,A,IN2-,2 Inputs
+D102,K,K,N_A2,2 Inputs
+D103,A,A,IN3-,2 Inputs
+D103,K,K,N_A3,2 Inputs
+D104,A,A,IN4-,2 Inputs
+D104,K,K,N_A4,2 Inputs
+D105,A,A,IN5-,2 Inputs
+D105,K,K,N_A5,2 Inputs
+D106,A,A,IN6-,2 Inputs
+D106,K,K,N_A6,2 Inputs
+D107,A,A,IN7-,2 Inputs
+D107,K,K,N_A7,2 Inputs
+D108,A,A,IN8-,2 Inputs
+D108,K,K,N_A8,2 Inputs
+J3,1,IN1+,IN1+,2 Inputs
+J3,3,IN2+,IN2+,2 Inputs
+J3,5,IN3+,IN3+,2 Inputs
+J3,7,IN4+,IN4+,2 Inputs
+J3,2,IN1-,IN1-,2 Inputs
+J3,4,IN2-,IN2-,2 Inputs
+J3,6,IN3-,IN3-,2 Inputs
+J3,8,IN4-,IN4-,2 Inputs
+J4,1,IN5+,IN5+,2 Inputs
+J4,3,IN6+,IN6+,2 Inputs
+J4,5,IN7+,IN7+,2 Inputs
+J4,7,IN8+,IN8+,2 Inputs
+J4,2,IN5-,IN5-,2 Inputs
+J4,4,IN6-,IN6-,2 Inputs
+J4,6,IN7-,IN7-,2 Inputs
+J4,8,IN8-,IN8-,2 Inputs
+LED101,A,A,N_K1,2 Inputs
+LED101,K,K,IN1-,2 Inputs
+LED102,A,A,N_K2,2 Inputs
+LED102,K,K,IN2-,2 Inputs
+LED103,A,A,N_K3,2 Inputs
+LED103,K,K,IN3-,2 Inputs
+LED104,A,A,N_K4,2 Inputs
+LED104,K,K,IN4-,2 Inputs
+LED105,A,A,N_K5,2 Inputs
+LED105,K,K,IN5-,2 Inputs
+LED106,A,A,N_K6,2 Inputs
+LED106,K,K,IN6-,2 Inputs
+LED107,A,A,N_K7,2 Inputs
+LED107,K,K,IN7-,2 Inputs
+LED108,A,A,N_K8,2 Inputs
+LED108,K,K,IN8-,2 Inputs
+R101,1,1,IN1+,2 Inputs
+R101,2,2,N_A1,2 Inputs
+R102,1,1,IN2+,2 Inputs
+R102,2,2,N_A2,2 Inputs
+R103,1,1,IN3+,2 Inputs
+R103,2,2,N_A3,2 Inputs
+R104,1,1,IN4+,2 Inputs
+R104,2,2,N_A4,2 Inputs
+R105,1,1,IN5+,2 Inputs
+R105,2,2,N_A5,2 Inputs
+R106,1,1,IN6+,2 Inputs
+R106,2,2,N_A6,2 Inputs
+R107,1,1,IN7+,2 Inputs
+R107,2,2,N_A7,2 Inputs
+R108,1,1,IN8+,2 Inputs
+R108,2,2,N_A8,2 Inputs
+R111,1,1,+3V3,2 Inputs
+R111,2,2,IN1,2 Inputs
+R112,1,1,+3V3,2 Inputs
+R112,2,2,IN2,2 Inputs
+R113,1,1,+3V3,2 Inputs
+R113,2,2,IN3,2 Inputs
+R114,1,1,+3V3,2 Inputs
+R114,2,2,IN4,2 Inputs
+R115,1,1,+3V3,2 Inputs
+R115,2,2,IN5,2 Inputs
+R116,1,1,+3V3,2 Inputs
+R116,2,2,IN6,2 Inputs
+R117,1,1,+3V3,2 Inputs
+R117,2,2,IN7,2 Inputs
+R118,1,1,+3V3,2 Inputs
+R118,2,2,IN8,2 Inputs
+U101,1,A,N_A1,2 Inputs
+U101,2,K,N_K1,2 Inputs
+U101,3,E,GND,2 Inputs
+U101,4,C,IN1,2 Inputs
+U102,1,A,N_A2,2 Inputs
+U102,2,K,N_K2,2 Inputs
+U102,3,E,GND,2 Inputs
+U102,4,C,IN2,2 Inputs
+U103,1,A,N_A3,2 Inputs
+U103,2,K,N_K3,2 Inputs
+U103,3,E,GND,2 Inputs
+U103,4,C,IN3,2 Inputs
+U104,1,A,N_A4,2 Inputs
+U104,2,K,N_K4,2 Inputs
+U104,3,E,GND,2 Inputs
+U104,4,C,IN4,2 Inputs
+U105,1,A,N_A5,2 Inputs
+U105,2,K,N_K5,2 Inputs
+U105,3,E,GND,2 Inputs
+U105,4,C,IN5,2 Inputs
+U106,1,A,N_A6,2 Inputs
+U106,2,K,N_K6,2 Inputs
+U106,3,E,GND,2 Inputs
+U106,4,C,IN6,2 Inputs
+U107,1,A,N_A7,2 Inputs
+U107,2,K,N_K7,2 Inputs
+U107,3,E,GND,2 Inputs
+U107,4,C,IN7,2 Inputs
+U108,1,A,N_A8,2 Inputs
+U108,2,K,N_K8,2 Inputs
+U108,3,E,GND,2 Inputs
+U108,4,C,IN8,2 Inputs
+C33,1,1,+3V3,3 Watchdog and UI
+C33,2,2,GND,3 Watchdog and UI
+CB1,1,1,BTN_FACTORY,3 Watchdog and UI
+CB1,2,2,GND,3 Watchdog and UI
+CT1,1,1,TAMPER,3 Watchdog and UI
+CT1,2,2,GND,3 Watchdog and UI
+D10,A,A,NRST,3 Watchdog and UI
+D10,K,K,N_RSTOUT,3 Watchdog and UI
+J5,1,TAMPER,TAMPER,3 Watchdog and UI
+J5,2,GND,GND,3 Watchdog and UI
+J7,1,3V3,+3V3,3 Watchdog and UI
+J7,2,TX,DBG_TX,3 Watchdog and UI
+J7,3,RX,DBG_RX,3 Watchdog and UI
+J7,4,GND,GND,3 Watchdog and UI
+JP1,1,1,N_WDI,3 Watchdog and UI
+JP1,2,2,WDI,3 Watchdog and UI
+RB1,1,1,+3V3,3 Watchdog and UI
+RB1,2,2,BTN_FACTORY,3 Watchdog and UI
+RT1,1,1,+3V3,3 Watchdog and UI
+RT1,2,2,TAMPER,3 Watchdog and UI
+SW1,1,1,BTN_FACTORY,3 Watchdog and UI
+SW1,2,2,GND,3 Watchdog and UI
+SW2,1,1,N_MR,3 Watchdog and UI
+SW2,2,2,GND,3 Watchdog and UI
+U9,1,RESET,N_RSTOUT,3 Watchdog and UI
+U9,2,GND,GND,3 Watchdog and UI
+U9,3,MR,N_MR,3 Watchdog and UI
+U9,4,WDI,N_WDI,3 Watchdog and UI
+U9,5,VDD,+3V3,3 Watchdog and UI
+C12,1,1,+3V3,4 Memory and MAC
+C12,2,2,GND,4 Memory and MAC
+CF1,1,1,+3V3,4 Memory and MAC
+CF1,2,2,GND,4 Memory and MAC
+R7,1,1,+3V3,4 Memory and MAC
+R7,2,2,I2C_SCL,4 Memory and MAC
+R8,1,1,+3V3,4 Memory and MAC
+R8,2,2,I2C_SDA,4 Memory and MAC
+RF1,1,1,+3V3,4 Memory and MAC
+RF1,2,2,FLASH_CS,4 Memory and MAC
+RF2,1,1,+3V3,4 Memory and MAC
+RF2,2,2,N_WP,4 Memory and MAC
+RF3,1,1,+3V3,4 Memory and MAC
+RF3,2,2,N_HOLD,4 Memory and MAC
+U3,1,/CS,FLASH_CS,4 Memory and MAC
+U3,2,DO,FLASH_MISO,4 Memory and MAC
+U3,3,/WP,N_WP,4 Memory and MAC
+U3,4,GND,GND,4 Memory and MAC
+U3,5,DI,FLASH_MOSI,4 Memory and MAC
+U3,6,CLK,FLASH_SCK,4 Memory and MAC
+U3,7,/HOLD,N_HOLD,4 Memory and MAC
+U3,8,VCC,+3V3,4 Memory and MAC
+U4,1,SCL,I2C_SCL,4 Memory and MAC
+U4,2,VSS,GND,4 Memory and MAC
+U4,3,SDA,I2C_SDA,4 Memory and MAC
+U4,4,VCC,+3V3,4 Memory and MAC
+U4,5,NC,(not connected),4 Memory and MAC
+CW1,1,1,+3V3,5 Ethernet module
+CW1,2,2,GND,5 Ethernet module
+CW2,1,1,+3V3,5 Ethernet module
+CW2,2,2,GND,5 Ethernet module
+J9,1,3V3,+3V3,5 Ethernet module
+J9,2,GND,GND,5 Ethernet module
+J9,3,SCLK,W5500_SCK,5 Ethernet module
+J9,4,MISO,W5500_MISO,5 Ethernet module
+J9,5,MOSI,W5500_MOSI,5 Ethernet module
+J9,6,SCSn,W5500_CS,5 Ethernet module
+J9,7,INTn,W5500_INT,5 Ethernet module
+J9,8,RSTn,W5500_RST,5 Ethernet module
+RW1,1,1,+3V3,5 Ethernet module
+RW1,2,2,W5500_CS,5 Ethernet module
+RW2,1,1,+3V3,5 Ethernet module
+RW2,2,2,W5500_INT,5 Ethernet module
+RW3,1,1,+3V3,5 Ethernet module
+RW3,2,2,W5500_RST,5 Ethernet module
+J10,1,5V,DISCO_5V,6 Discovery interface
+J10,2,GND,GND,6 Discovery interface
+J10,3,GND,GND,6 Discovery interface
+J10,4,GND,GND,6 Discovery interface
+J10,5,PA4,W5500_CS,6 Discovery interface
+J10,6,PA5,W5500_SCK,6 Discovery interface
+J10,7,PA6,W5500_MISO,6 Discovery interface
+J10,8,PA7,W5500_MOSI,6 Discovery interface
+J10,9,PC4,W5500_INT,6 Discovery interface
+J10,10,PC5,W5500_RST,6 Discovery interface
+J10,11,PB12,FLASH_CS,6 Discovery interface
+J10,12,PB13,FLASH_SCK,6 Discovery interface
+J10,13,PB14,FLASH_MISO,6 Discovery interface
+J10,14,PB15,FLASH_MOSI,6 Discovery interface
+J10,15,PB6,I2C_SCL,6 Discovery interface
+J10,16,PB7,I2C_SDA,6 Discovery interface
+J10,17,PA9,DBG_TX,6 Discovery interface
+J10,18,PA10,DBG_RX,6 Discovery interface
+J10,19,PE8,IN1,6 Discovery interface
+J10,20,PE9,IN2,6 Discovery interface
+J10,21,PE10,IN3,6 Discovery interface
+J10,22,PE11,IN4,6 Discovery interface
+J10,23,PE12,IN5,6 Discovery interface
+J10,24,PE13,IN6,6 Discovery interface
+J10,25,PE14,IN7,6 Discovery interface
+J10,26,PE15,IN8,6 Discovery interface
+J10,27,PC13,TAMPER,6 Discovery interface
+J10,28,PD0,BTN_FACTORY,6 Discovery interface
+J10,29,PD1,WDI,6 Discovery interface
+J10,30,PA0,V24_SENSE,6 Discovery interface
+J10,31,NRST,NRST,6 Discovery interface
+J10,32,GND,GND,6 Discovery interface

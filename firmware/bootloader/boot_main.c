@@ -1,8 +1,10 @@
 /*
  * FAM-GW bootloader (sectors 0-1 of the STM32F407, 32 KB).
  *
- * 1. If the external flash holds a verified update (state READY), install it
- *    into the application area 0x08008000 (boot_core.c).
+ * 1. If the external flash holds a verified update (state READY), back up the
+ *    running application and install the update at 0x08008000 (boot_core.c).
+ *    If an installed update never confirms (OTA_TRIAL_BOOTS restarts),
+ *    restore the backup (rollback).
  * 2. Start the application if its vector table looks valid.
  * 3. Otherwise blink the ERROR LED and let the external watchdog reset the board,
  *    so the install is retried.
@@ -84,8 +86,10 @@ static void cs(int low)
 static void ext_wait(void)
 {
     uint8_t sr;
+    uint32_t n = 0;
     do {
         cs(1); (void)spi_xfer(0x05u); sr = spi_xfer(0xFFu); cs(0);
+        if (++n >= 2000u) { n = 0; kick(); }          /* sector erase can take 400 ms */
     } while (sr & 1u);
 }
 
@@ -116,6 +120,17 @@ static bool ext_program(uint32_t addr, const void *buf, uint32_t len)
     cs(1);
     ext_cmd_addr(0x02u, addr);
     while (len--) (void)spi_xfer(*p++);
+    cs(0);
+    ext_wait();
+    return true;
+}
+
+static bool ext_erase(uint32_t addr)
+{
+    ext_wait();
+    cs(1); (void)spi_xfer(0x06u); cs(0);                      /* write enable */
+    cs(1);
+    ext_cmd_addr(0x20u, addr & ~0xFFFu);                      /* 4 KB sector erase */
     cs(0);
     ext_wait();
     return true;
@@ -236,7 +251,7 @@ static void jump_to_app(void)
 int main(void)
 {
     static const boot_ops_t ops = {
-        ext_read, ext_program, int_erase, int_program, int_read, kick,
+        ext_read, ext_program, ext_erase, int_erase, int_program, int_read, kick,
         OTA_APP_BASE, OTA_APP_MAX_SIZE
     };
     boot_result_t r;

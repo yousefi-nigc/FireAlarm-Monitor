@@ -26,6 +26,10 @@ static struct {
     uint32_t t_req;
     uint8_t  retries;
     bool     report_updated;
+    bool     trial;               /* running an unconfirmed new version */
+    uint32_t t_boot;
+    bool     report_rollback;
+    char     blocked[16];         /* version that was rolled back: never retried */
     bool     reboot;
     uint32_t t_reboot;
 } o;
@@ -194,6 +198,7 @@ static void consider_update(const char *js)
 
     if (!json_str(js, "fw_title", title, sizeof title) || !json_str(js, "fw_version", ver, sizeof ver)) return;
     if (strcmp(ver, APP_FW_VERSION) == 0) return;               /* already running it */
+    if (o.blocked[0] != '\0' && strcmp(ver, o.blocked) == 0) return;   /* rolled back before */
     if (o.st == OTA_DOWNLOADING && strcmp(ver, o.version) == 0) {
         o.t_req = 0;                                            /* resume after reconnect */
         return;
@@ -228,10 +233,20 @@ void ota_init(void)
     ota_hdr_t h;
 
     memset(&o, 0, sizeof o);
-    if (fl_read(OTA_EXT_HDR, &h, sizeof h) && h.magic == OTA_MAGIC
-        && h.hdr_crc == crc32_calc(&h, OTA_HDR_CRC_LEN) && h.state == OTA_ST_INSTALLED) {
-        h.version[sizeof h.version - 1u] = '\0';
-        o.report_updated = strcmp(h.version, APP_FW_VERSION) == 0;
+    if (!fl_read(OTA_EXT_HDR, &h, sizeof h) || h.magic != OTA_MAGIC
+        || h.hdr_crc != crc32_calc(&h, OTA_HDR_CRC_LEN)) {
+        return;
+    }
+    h.version[sizeof h.version - 1u] = '\0';
+    if (h.state == OTA_ST_INSTALLED && strcmp(h.version, APP_FW_VERSION) == 0) {
+        o.report_updated = true;           /* confirmed once the server is reached */
+        o.trial = true;
+        o.t_boot = bio_millis();
+        bio_log("OTA: new firmware on trial, must reach the server\r\n");
+    } else if (h.state == OTA_ST_ROLLED_BACK || h.state == OTA_ST_RB_REPORTED) {
+        snprintf(o.blocked, sizeof o.blocked, "%s", h.version);
+        o.report_rollback = h.state == OTA_ST_ROLLED_BACK;
+        bio_log("OTA: version %s was rolled back\r\n", h.version);
     }
 }
 
@@ -249,7 +264,16 @@ void ota_on_connect(void)
         static const uint8_t confirmed = OTA_ST_CONFIRMED;
         (void)fl_program(OTA_EXT_HDR + OTA_STATE_OFFSET, &confirmed, 1);
         o.report_updated = false;
+        o.trial = false;
         bio_log("OTA: running new firmware %s, confirmed\r\n", APP_FW_VERSION);
+    }
+    if (o.report_rollback) {
+        static const uint8_t reported = OTA_ST_RB_REPORTED;
+        char why[64];
+        snprintf(why, sizeof why, "rolled back: %s did not reach the server", o.blocked);
+        publish_state("FAILED", why);
+        (void)fl_program(OTA_EXT_HDR + OTA_STATE_OFFSET, &reported, 1);
+        o.report_rollback = false;
     }
     (void)net_publish(TOPIC_ATTR_REQ, FW_KEYS, sizeof FW_KEYS - 1u);
 }
@@ -279,6 +303,14 @@ void ota_on_message(const char *topic, size_t tlen, const uint8_t *p, size_t len
 
 void ota_poll(uint32_t now)
 {
+    if (o.trial && (uint32_t)(now - o.t_boot) >= OTA_TRIAL_TIMEOUT_MS) {
+        /* new firmware cannot reach the server: restart; the bootloader counts
+           this and restores the previous version after OTA_TRIAL_BOOTS tries */
+        bio_log("OTA: no server during trial, restarting\r\n");
+        o.trial = false;
+        bio_reboot();
+        return;
+    }
     if (o.st != OTA_DOWNLOADING || net_state() != NET_CONNECTED) return;   /* wait for the server */
     if (o.t_req == 0u) {                                     /* resume after reconnect */
         request_chunk();

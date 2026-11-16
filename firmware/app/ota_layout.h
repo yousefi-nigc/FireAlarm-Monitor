@@ -9,12 +9,21 @@
  *   0x100000    4 KB    update header (ota_hdr_t)
  *   0x101000    992 KB  downloaded application image
  *
+ *   0x200000    4 KB    backup header (ota_bak_t)
+ *   0x201000    992 KB  backup of the previous application (for rollback)
+ *
  * Header state byte (bits are only ever cleared, so no erase is needed):
  *   0xFF empty / download in progress
- *   0xFE READY      image complete and verified; bootloader must install it
- *   0xFC INSTALLED  bootloader copied it; new application not yet confirmed
- *   0xF8 CONFIRMED  new application started and reported to the server
- *   0x00 BAD        image failed verification in the bootloader
+ *   0xFE READY       image complete and verified; bootloader must install it
+ *   0xFC INSTALLED   installed, on trial: must connect to the server to confirm
+ *   0xF8 CONFIRMED   new application connected to the server and reported
+ *   0xF0 ROLLED_BACK new application never confirmed; previous one restored
+ *   0xE0 RB_REPORTED rollback reported to the server
+ *   0x00 BAD         image failed verification in the bootloader
+ *
+ * Trial boots: each time the bootloader starts an INSTALLED (unconfirmed)
+ * application it clears one more bit of the "boots" byte. After
+ * OTA_TRIAL_BOOTS restarts without confirmation it restores the backup.
  */
 #ifndef OTA_LAYOUT_H
 #define OTA_LAYOUT_H
@@ -34,7 +43,16 @@
 #define OTA_ST_READY        0xFEu
 #define OTA_ST_INSTALLED    0xFCu
 #define OTA_ST_CONFIRMED    0xF8u
+#define OTA_ST_ROLLED_BACK  0xF0u
+#define OTA_ST_RB_REPORTED  0xE0u
 #define OTA_ST_BAD          0x00u
+
+#define OTA_EXT_BAK_HDR     0x200000u
+#define OTA_EXT_BACKUP      0x201000u
+#define OTA_BAK_MAGIC       0x4B414246u      /* "FBAK" */
+
+#define OTA_TRIAL_BOOTS     3u               /* restarts allowed before rollback */
+#define OTA_TRIAL_TIMEOUT_MS (15u * 60u * 1000u)   /* no server for 15 min: restart */
 
 #define OTA_TITLE           "FAM-GW"         /* firmware title expected from the server */
 
@@ -44,11 +62,24 @@ typedef struct {
     uint32_t crc;           /* CRC-32 of the image */
     char     version[16];   /* zero-terminated */
     uint32_t hdr_crc;       /* CRC-32 of the fields above */
-    uint8_t  state;         /* last byte so it can be changed alone */
-    uint8_t  pad[3];
+    uint8_t  state;         /* changed alone, outside the CRC */
+    uint8_t  boots;         /* trial boot counter, one bit cleared per boot */
+    uint8_t  pad[2];
 } ota_hdr_t;
 
 #define OTA_HDR_CRC_LEN     (4u + 4u + 4u + 16u)
 #define OTA_STATE_OFFSET    (OTA_HDR_CRC_LEN + 4u)
+#define OTA_BOOTS_OFFSET    (OTA_STATE_OFFSET + 1u)
+
+/* Backup of the application that was running before an update. */
+typedef struct {
+    uint32_t magic;
+    uint32_t size;
+    uint32_t crc;           /* CRC-32 of the backup image */
+    uint32_t for_crc;       /* CRC of the update this backup was made for */
+    uint32_t hdr_crc;       /* CRC-32 of the fields above */
+} ota_bak_t;
+
+#define OTA_BAK_CRC_LEN     16u
 
 #endif /* OTA_LAYOUT_H */

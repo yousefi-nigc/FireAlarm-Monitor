@@ -61,15 +61,18 @@ static uint8_t f_flash[FAKE_FLASH_SIZE];
 static uint8_t f_cfg_flash[FAKE_CFG_SIZE];
 #define FAKE_OTA_SIZE   (4u * FL_SECTOR_SIZE)    /* header sector + 12 KB image */
 static uint8_t f_ota_flash[FAKE_OTA_SIZE];
+#define FAKE_BAK_SIZE   (4u * FL_SECTOR_SIZE)    /* backup header + 12 KB */
+static uint8_t f_bak_flash[FAKE_BAK_SIZE];
 static bool    f_flash_present = true;
 
-static void fake_flash_erase_all(void) { memset(f_flash, 0xFF, sizeof f_flash); memset(f_cfg_flash, 0xFF, sizeof f_cfg_flash); memset(f_ota_flash, 0xFF, sizeof f_ota_flash); }
+static void fake_flash_erase_all(void) { memset(f_flash, 0xFF, sizeof f_flash); memset(f_cfg_flash, 0xFF, sizeof f_cfg_flash); memset(f_ota_flash, 0xFF, sizeof f_ota_flash); memset(f_bak_flash, 0xFF, sizeof f_bak_flash); }
 
 static uint8_t *fmap(uint32_t addr, uint32_t len)
 {
     if (addr + len <= FAKE_FLASH_SIZE) return &f_flash[addr];
     if (addr >= APP_CFG_BASE && addr + len <= APP_CFG_BASE + FAKE_CFG_SIZE) return &f_cfg_flash[addr - APP_CFG_BASE];
     if (addr >= OTA_EXT_HDR && addr + len <= OTA_EXT_HDR + FAKE_OTA_SIZE) return &f_ota_flash[addr - OTA_EXT_HDR];
+    if (addr >= OTA_EXT_BAK_HDR && addr + len <= OTA_EXT_BAK_HDR + FAKE_BAK_SIZE) return &f_bak_flash[addr - OTA_EXT_BAK_HDR];
     return NULL;
 }
 
@@ -379,7 +382,7 @@ static bool fi_prog(uint32_t a, const void *b, uint32_t n)
 }
 static bool fi_read(uint32_t a, void *b, uint32_t n) { memcpy(b, &f_int[a - OTA_APP_BASE], n); return true; }
 static void f_kick(void) { f_kicks++; }
-static const boot_ops_t k_boot = { fl_read, fl_program, fi_erase, fi_prog, fi_read, f_kick, OTA_APP_BASE, sizeof f_int };
+static const boot_ops_t k_boot = { fl_read, fl_program, fl_erase_sector, fi_erase, fi_prog, fi_read, f_kick, OTA_APP_BASE, sizeof f_int };
 
 static void make_image(void)
 {
@@ -460,7 +463,7 @@ static void test_ota(void)
     CHECK(memcmp(f_int, g_img, IMG_SIZE) == 0);
     CHECK(ota_state_byte() == OTA_ST_INSTALLED);
     CHECK(f_kicks > 0);
-    CHECK(boot_check_and_install(&k_boot) == BOOT_NOTHING);   /* only once */
+    CHECK(boot_check_and_install(&k_boot) == BOOT_TRIAL);     /* unconfirmed: trial boot */
 
     /* the new application reports UPDATED once and confirms */
     {
@@ -556,6 +559,153 @@ static void test_ota(void)
     CHECK(!boot_vectors_ok(0x20020000u, 0x08008100u, OTA_APP_BASE, OTA_APP_MAX_SIZE));  /* not Thumb */
 }
 
+/* ------------------------------------------------------- rollback tests */
+#define OLD_SIZE 3000u
+static uint8_t g_old[OLD_SIZE];
+
+static void put_old_app(void)
+{
+    uint32_t i, sp = 0x20002000u, rst = OTA_APP_BASE + 0x201u;
+    for (i = 0; i < OLD_SIZE; i++) g_old[i] = (uint8_t)(i * 13u + 1u);
+    memcpy(&g_old[0], &sp, 4);
+    memcpy(&g_old[4], &rst, 4);
+    g_old[OLD_SIZE - 1u] = 0x42u;                         /* last byte not 0xFF: size is exact */
+    memset(f_int, 0xFF, sizeof f_int);
+    memcpy(f_int, g_old, OLD_SIZE);
+}
+
+/* Download version ver of g_img through the OTA module; header ends READY. */
+static void download(const char *ver)
+{
+    char cks[12];
+    snprintf(cks, sizeof cks, "%08lx", (unsigned long)crc32_calc(g_img, IMG_SIZE));
+    ota_init(); f_log[0] = '\0'; f_chunk_req = false;
+    attrs(OTA_TITLE, ver, IMG_SIZE, cks, "CRC32");
+    serve_chunks(20);
+}
+
+/* Pretend the installed image is the version we are running (keeps state and boots). */
+static void header_is_current_version(void)
+{
+    ota_hdr_t h;
+    uint8_t st, boots;
+    memcpy(&h, f_ota_flash, sizeof h);
+    st = h.state; boots = h.boots;
+    memset(h.version, 0, sizeof h.version);
+    strcpy(h.version, APP_FW_VERSION);
+    h.hdr_crc = crc32_calc(&h, OTA_HDR_CRC_LEN);
+    h.state = st; h.boots = boots;
+    memset(f_ota_flash, 0xFF, FL_SECTOR_SIZE);
+    memcpy(f_ota_flash, &h, sizeof h);
+}
+
+static void test_rollback(void)
+{
+    ota_bak_t b;
+    uint32_t old_crc, new_crc;
+    int reboots;
+
+    make_image();
+    put_old_app();
+    old_crc = crc32_calc(g_old, OLD_SIZE);
+    new_crc = crc32_calc(g_img, IMG_SIZE);
+    f_net = NET_CONNECTED;
+
+    /* install backs up the running application first */
+    fake_flash_erase_all();
+    put_old_app();
+    download("0.7.0");
+    CHECK(ota_state_byte() == OTA_ST_READY);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_INSTALLED);
+    memcpy(&b, f_bak_flash, sizeof b);
+    CHECK(b.magic == OTA_BAK_MAGIC && b.size == OLD_SIZE && b.crc == old_crc && b.for_crc == new_crc);
+    CHECK(memcmp(&f_bak_flash[FL_SECTOR_SIZE], g_old, OLD_SIZE) == 0);
+    CHECK(memcmp(f_int, g_img, IMG_SIZE) == 0);
+
+    /* new firmware keeps restarting without confirming: rollback on the 3rd restart */
+    CHECK(boot_check_and_install(&k_boot) == BOOT_TRIAL);
+    CHECK(f_ota_flash[OTA_BOOTS_OFFSET] == 0xFEu);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_TRIAL);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_ROLLED_BACK);
+    CHECK(memcmp(f_int, g_old, OLD_SIZE) == 0);
+    CHECK(ota_state_byte() == OTA_ST_ROLLED_BACK);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_NOTHING);
+
+    /* the restored (old) firmware reports the rollback once and refuses that version */
+    ota_init(); f_log[0] = '\0'; f_chunk_req = false;
+    ota_on_connect();
+    CHECK(strstr(f_log, "rolled back: 0.7.0") != NULL);
+    CHECK(ota_state_byte() == OTA_ST_RB_REPORTED);
+    f_log[0] = '\0';
+    {
+        char cks[12];
+        snprintf(cks, sizeof cks, "%08lx", (unsigned long)new_crc);
+        attrs(OTA_TITLE, "0.7.0", IMG_SIZE, cks, "CRC32");
+        CHECK(!ota_busy() && !f_chunk_req);              /* not downloaded again */
+        ota_init(); f_log[0] = '\0';
+        ota_on_connect();
+        CHECK(strstr(f_log, "rolled back") == NULL);      /* reported only once */
+        attrs(OTA_TITLE, "0.8.0", IMG_SIZE, cks, "CRC32");
+        CHECK(ota_busy() && f_chunk_req);                 /* a newer version is accepted */
+    }
+
+    /* power loss during install: the backup is not overwritten by the half-written app */
+    fake_flash_erase_all();
+    put_old_app();
+    download("0.9.0");
+    f_int_fail = true;
+    CHECK(boot_check_and_install(&k_boot) == BOOT_INSTALL_FAILED);
+    f_int_fail = false;
+    CHECK(boot_check_and_install(&k_boot) == BOOT_INSTALLED);
+    memcpy(&b, f_bak_flash, sizeof b);
+    CHECK(b.crc == old_crc && memcmp(&f_bak_flash[FL_SECTOR_SIZE], g_old, OLD_SIZE) == 0);
+    (void)boot_check_and_install(&k_boot);
+    (void)boot_check_and_install(&k_boot);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_ROLLED_BACK);
+    CHECK(memcmp(f_int, g_old, OLD_SIZE) == 0);
+
+    /* new firmware reaches the server: confirmed, no rollback afterwards */
+    fake_flash_erase_all();
+    put_old_app();
+    download("1.0.0");
+    CHECK(boot_check_and_install(&k_boot) == BOOT_INSTALLED);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_TRIAL);       /* one restart */
+    header_is_current_version();
+    ota_init(); f_log[0] = '\0';
+    ota_on_connect();
+    CHECK(ota_state_byte() == OTA_ST_CONFIRMED);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_NOTHING);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_NOTHING);
+    CHECK(memcmp(f_int, g_img, IMG_SIZE) == 0);                 /* new firmware stays */
+
+    /* trial without server for 15 minutes: the app restarts itself */
+    fake_flash_erase_all();
+    put_old_app();
+    download("1.1.0");
+    CHECK(boot_check_and_install(&k_boot) == BOOT_INSTALLED);
+    header_is_current_version();
+    f_net = NET_LINK_UP;
+    f_now = 100000;
+    ota_init();
+    reboots = f_reboots;
+    ota_poll(f_now + OTA_TRIAL_TIMEOUT_MS - 1000u);
+    CHECK(f_reboots == reboots);
+    ota_poll(f_now + OTA_TRIAL_TIMEOUT_MS);
+    CHECK(f_reboots == reboots + 1);
+    f_net = NET_CONNECTED;
+
+    /* no previous application to back up: after the trial it simply stays */
+    fake_flash_erase_all();
+    memset(f_int, 0xFF, sizeof f_int);
+    download("1.2.0");
+    CHECK(boot_check_and_install(&k_boot) == BOOT_INSTALLED);
+    CHECK(f_bak_flash[0] == 0xFFu);                             /* no backup made */
+    (void)boot_check_and_install(&k_boot);
+    (void)boot_check_and_install(&k_boot);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_NOTHING);
+    CHECK(ota_state_byte() == OTA_ST_CONFIRMED && memcmp(f_int, g_img, IMG_SIZE) == 0);
+}
+
 static void test_app_flow(void)
 {
     app_status_t st;
@@ -625,6 +775,7 @@ int main(void)
     test_config();
     test_web();
     test_ota();
+    test_rollback();
     test_app_flow();
     printf("tests: %d passed, %d failed\n", g_test_pass, g_test_fail);
     g_test_done = 1;

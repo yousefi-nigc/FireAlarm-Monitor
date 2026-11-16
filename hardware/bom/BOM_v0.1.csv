@@ -1,0 +1,42 @@
+Item,Group,Ref,Qty,Part Number,Description,Package,Alternative,Unit Price (Toman),Notes
+1,MCU,U1,1,STM32F407VGT6,"MCU Cortex-M4F 168MHz, 1MB Flash, 192KB RAM",LQFP-100,STM32F407VET6 (512KB),,
+2,MCU,Y1,1,8MHz crystal,"HSE crystal, 20ppm, 12-18pF load",HC-49/SMD 3225,,,+2x load caps
+3,MCU,Y2,1,32.768kHz crystal,"LSE crystal for RTC, 6-12.5pF load",3215,,,+2x load caps
+4,MCU,BT1,1,CR2032 + holder,RTC backup battery on VBAT,SMD holder,0.22F supercap,,
+5,MCU,D10,1,BAT54C,Dual Schottky for VBAT OR-ing,SOT-23,,,
+6,MCU,U9,1,TPS3823-33DBVR,Voltage supervisor + external watchdog,SOT-23-5,STM706 / MAX706,,
+7,Network,U2,1,W5500,Hardwired TCP/IP Ethernet controller,LQFP-48,ENC28J60 (not recommended),,
+8,Network,Y3,1,25MHz crystal,W5500 clock,3225,,,+2x load caps
+9,Network,J1,1,HR911105A,RJ45 with integrated magnetics and LEDs,THT,HanRun HR911103A,,
+10,Network,FB1,1,Ferrite bead 600R@100MHz,W5500 analog supply filter,0805,,,
+11,Network,U4,1,24AA02E48T-I/OT,EEPROM with unique EUI-48 MAC address,SOT-23-5,24AA025E48,,
+12,Network,U10,1,RClamp0524P (optional),ESD protection for Ethernet lines,SLP2510,TPD4E05U06,,DNP in first prototype
+13,Memory,U3,1,W25Q64JVSSIQ,8MB SPI Flash (event log + OTA image),SOIC-8,W25Q128JV,,
+14,Power,J2,1,Pluggable terminal 2-pin,24V power input,5.08mm,,,
+15,Power,F1,1,PTC 0.5A,Resettable fuse on 24V input,1812,,,
+16,Power,D1,1,SS34,Reverse polarity Schottky 3A 40V,SMA,P-MOSFET ideal diode,,
+17,Power,D2,1,SMBJ33A,TVS on 24V input,SMB,,,
+18,Power,U5,1,LMR16006XDDCR,Buck 4-60V in to 5V 0.6A,SOT-23-6,MP2459 / XL7015,,Inductor/caps per datasheet
+19,Power,L1,1,22uH 1A,Buck inductor,SMD 5x5,,,Value per datasheet calc
+20,Power,U6,1,AMS1117-3.3,LDO 5V to 3.3V 1A,SOT-223,LD1117S33 / AP7361C,,
+21,Power,C_bulk,2,100uF 50V,Bulk input capacitor,Electrolytic 8x10,,,
+22,Inputs,U7-U14,8,PC817C,Optocoupler,DIP-4 / SMD-4,TLP291-4 (quad) x2,,
+23,Inputs,R_in,8,4.7k 1206,Input current limit (~5mA at 24V),1206,,,0.25W rating needed
+24,Inputs,D_in,8,1N4148W,Reverse protection across opto LED,SOD-123,,,
+25,Inputs,LED_in,8,Red LED,Input state indicator (field side),0805,,,
+26,Inputs,TVS_in,8,SMAJ33CA (optional),Input surge protection,SMA,,,DNP in first prototype
+27,Inputs,R_pu,8,10k,MCU-side pull-up,0603,,,
+28,Inputs,C_flt,8,100nF,MCU-side RC filter,0603,,,
+29,Inputs,J3-J4,2,Pluggable terminal 8-pin,8 input pairs (IN+/IN-),5.08mm,,,
+30,Inputs,J5,1,Pluggable terminal 2-pin,Tamper switch input,5.08mm,,,
+31,UI,LED1-4,4,LED green/green/yellow/blue,"PWR, RUN, LINK, SERVER",0805,,,
+32,UI,R_led,4,1k,LED resistors,0603,,,
+33,UI,SW1,1,Tactile switch,Factory reset,6x6 SMD,,,
+34,Debug,J6,1,2x5 1.27mm header,SWD programming/debug,SMD,,,
+35,Debug,J7,1,1x4 2.54mm header,UART debug 3.3V,THT,,,
+36,Expansion,J8,1,2x8 2.54mm header,"UART2, UART3, I2C, GPIO, 3V3, 5V, 24V fused, GND",THT,,,For 4G / RS485 boards
+37,Passives,-,1,Decoupling kit,100nF/4.7uF/10uF ceramics for MCU and W5500,0603/0805,,,Final count from schematic
+38,PCB,-,1,PCB 4-layer,"~100x80mm, FR4 1.6mm, HASL or ENIG",-,,,
+39,Enclosure,-,1,DIN rail enclosure,"Flame retardant UL94 V-0, fits 100x80 PCB",-,,,
+40,Phase 2,-,1,EC200U / A7670 module,4G backup link daughter board,-,SIM7600E,,Not in v1
+41,Phase 2,-,1,ISO3082 / ADM2483,Isolated RS485 for addressable panels,-,MAX485 + B0505S,,Not in v1

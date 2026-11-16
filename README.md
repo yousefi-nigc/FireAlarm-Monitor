@@ -24,6 +24,8 @@
 ## اسناد
 
 - [مشخصات فنی برد — نسخه 0.1](docs/01-hardware-spec.md)
-- [فهرست قطعات — نسخه 0.1](hardware/bom/BOM_v0.1.csv)
+- [طراحی شماتیک — نسخه 0.1 (برای Altium)](docs/03-schematic-design.md)
+- [تخصیص پایه‌های STM32F407VGT6](hardware/schematic/STM32F407VGT6_pinmap.csv)
+- [فهرست قطعات — نسخه 0.2](hardware/bom/BOM_v0.2.csv) (نسخه قبلی: [v0.1](hardware/bom/BOM_v0.1.csv))
 - [فرم بازدید پنل‌ها — نسخه 0.1](survey/Panel_Survey_v0.1.xlsx) (Excel)
 - [پیشنهاد طرح پژوهشی — نسخه 0.1](docs/02-project-proposal.docx) (Word) — [نسخه PDF](docs/02-project-proposal.pdf)

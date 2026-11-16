@@ -1,0 +1,58 @@
+Pin,Port,Function,Mode,Net,Sheet,Notes
+6,VBAT,VBAT,Power,VBAT,2_MCU,From BAT54C (3V3 / CR2032) + 100nF
+7,PC13,TAMPER,GPIO input,TAMPER,5_Memory_UI,10k pull-up + 100nF; NC switch on enclosure door
+8,PC14,RCC_OSC32_IN,LSE,OSC32_IN,2_MCU,32.768kHz crystal CL<=7pF
+9,PC15,RCC_OSC32_OUT,LSE,OSC32_OUT,2_MCU,
+12,PH0,RCC_OSC_IN,HSE,OSC_IN,2_MCU,8MHz crystal + 18pF
+13,PH1,RCC_OSC_OUT,HSE,OSC_OUT,2_MCU,
+14,NRST,NRST,Reset,NRST,2_MCU,100nF to GND; TPS3823 via BAT54 (pull-down only); SWD pin 10
+15,PC0,ADC123_IN10,Reserved,-,2_MCU,Supervised input (future)
+16,PC1,ADC123_IN11,Reserved,-,2_MCU,Supervised input (future)
+17,PC2,ADC123_IN12,Reserved,-,2_MCU,Supervised input (future)
+18,PC3,ADC123_IN13,Reserved,-,2_MCU,Supervised input (future)
+21,VREF+,VREF+,Power,+3V3A,2_MCU,100nF
+22,VDDA,VDDA,Power,+3V3A,2_MCU,Ferrite from +3V3 + 1uF + 100nF
+23,PA0,ADC123_IN0,Analog,V24_SENSE,1_Power,100k/10k divider from +24V_P + 100nF
+25,PA2,USART2_TX,AF7,EXP_U2_TX,6_Expansion,J8 pin 7 (4G)
+26,PA3,USART2_RX,AF7,EXP_U2_RX,6_Expansion,J8 pin 8 (4G)
+29,PA4,GPIO_Output,GPIO output,W5500_CS,4_Network,10k pull-up; software chip select
+30,PA5,SPI1_SCK,AF5,W5500_SCK,4_Network,33R series near MCU
+31,PA6,SPI1_MISO,AF5,W5500_MISO,4_Network,
+32,PA7,SPI1_MOSI,AF5,W5500_MOSI,4_Network,33R series near MCU
+33,PC4,GPIO_EXTI4,GPIO input (EXTI falling),W5500_INT,4_Network,10k pull-up
+34,PC5,GPIO_Output,GPIO output,W5500_RST,4_Network,10k pull-up
+37,PB2,BOOT1,Strap,BOOT1,2_MCU,10k to GND
+39,PE8,GPIO_Input,GPIO input,IN1,3_Input,Active-low; Fire
+40,PE9,GPIO_Input,GPIO input,IN2,3_Input,Active-low; Fault
+41,PE10,GPIO_Input,GPIO input,IN3,3_Input,Active-low; AC power fault
+42,PE11,GPIO_Input,GPIO input,IN4,3_Input,Active-low; Battery
+43,PE12,GPIO_Input,GPIO input,IN5,3_Input,Active-low; Zone / spare
+44,PE13,GPIO_Input,GPIO input,IN6,3_Input,Active-low; Zone / spare
+45,PE14,GPIO_Input,GPIO input,IN7,3_Input,Active-low; Zone / spare
+46,PE15,GPIO_Input,GPIO input,IN8,3_Input,Active-low; Zone / spare
+49,VCAP_1,VCAP_1,Power,VCAP1,2_MCU,2.2uF low-ESR ceramic
+51,PB12,GPIO_Output,GPIO output,FLASH_CS,5_Memory_UI,10k pull-up
+52,PB13,SPI2_SCK,AF5,FLASH_SCK,5_Memory_UI,
+53,PB14,SPI2_MISO,AF5,FLASH_MISO,5_Memory_UI,
+54,PB15,SPI2_MOSI,AF5,FLASH_MOSI,5_Memory_UI,
+55,PD8,USART3_TX,AF7,EXP_U3_TX,6_Expansion,J8 pin 9 (RS485)
+56,PD9,USART3_RX,AF7,EXP_U3_RX,6_Expansion,J8 pin 10 (RS485)
+57,PD10,GPIO_Output,GPIO output,EXP_GPIO1,6_Expansion,J8 pin 13 (RS485 DE)
+58,PD11,GPIO_Output,GPIO output,EXP_GPIO2,6_Expansion,J8 pin 14 (4G PWRKEY)
+59,PD12,GPIO_Output,GPIO output,LED_RUN,5_Memory_UI,Green
+60,PD13,GPIO_Output,GPIO output,LED_LINK,5_Memory_UI,Yellow
+61,PD14,GPIO_Output,GPIO output,LED_SERVER,5_Memory_UI,Blue
+62,PD15,GPIO_Output,GPIO output,LED_ERROR,5_Memory_UI,Red
+68,PA9,USART1_TX,AF7,DBG_TX,5_Memory_UI,J7 pin 2; system bootloader port
+69,PA10,USART1_RX,AF7,DBG_RX,5_Memory_UI,J7 pin 3; system bootloader port
+72,PA13,SYS_JTMS-SWDIO,SWD,SWDIO,5_Memory_UI,J6 pin 2
+73,VCAP_2,VCAP_2,Power,VCAP2,2_MCU,2.2uF low-ESR ceramic
+76,PA14,SYS_JTCK-SWCLK,SWD,SWCLK,5_Memory_UI,J6 pin 4
+81,PD0,GPIO_Input,GPIO input,BTN_FACTORY,5_Memory_UI,10k pull-up + 100nF; SW1 to GND
+82,PD1,GPIO_Output,GPIO output,WDI,2_MCU,To TPS3823 WDI via jumper JP1
+89,PB3,SYS_JTDO-SWO,SWD,SWO,5_Memory_UI,J6 pin 6
+92,PB6,I2C1_SCL,AF4,I2C1_SCL,4_Network,4.7k pull-up; EEPROM + J8 pin 11
+93,PB7,I2C1_SDA,AF4,I2C1_SDA,4_Network,4.7k pull-up; EEPROM + J8 pin 12
+94,BOOT0,BOOT0,Strap,BOOT0,2_MCU,10k to GND + test pad TP1
+"11,19,28,50,75,100",VDD,VDD,Power,+3V3,2_MCU,100nF per pin + 4.7uF bulk
+"10,20,27,74,99",VSS/VSSA,VSS,Power,GND,2_MCU,

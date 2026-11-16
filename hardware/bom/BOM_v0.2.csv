@@ -1,0 +1,73 @@
+Item,Sheet,Ref,Qty,Part Number,Description,Package,Alternative,Unit Price (Toman),Notes
+1,1_Power,J2,1,Pluggable terminal 2-pin,24V power input,5.08mm,,,
+2,1_Power,F1,1,1812L050,PTC resettable fuse 0.5A hold,1812,,,
+3,1_Power,F2,1,1812L050,PTC 0.5A for expansion connector,1812,,,
+4,1_Power,D1,1,SS34,Reverse polarity Schottky 40V 3A,SMA,,,
+5,1_Power,D2,1,SMBJ33A,Unidirectional TVS 33V,SMB,,,
+6,1_Power,C1,1,100uF 50V,Electrolytic bulk input,8x10,,,
+7,1_Power,C2,1,2.2uF 100V X7R,Buck input ceramic,1210,,,
+8,1_Power,C3,1,100nF 100V,HF decoupling,0805,,,
+9,1_Power,U5,1,LMR16006XDDCR,Buck 4-60V 0.6A 700kHz (non-synchronous),SOT-23-6,,,Check with TI WEBENCH
+10,1_Power,D3,1,SS16,Buck catch diode 60V 1A,SMA,B160,,Required: LMR16006 is non-synchronous
+11,1_Power,L1,1,33uH Isat>=1A,Buck inductor,SMD 5x5 or larger,,,Changed from 22uH (v0.1)
+12,1_Power,C4,1,100nF,Bootstrap CB-SW,0603,,,
+13,1_Power,R1,1,56.2k 1%,Feedback top (5V out),0603,,,
+14,1_Power,R2,1,10k 1%,Feedback bottom,0603,,,
+15,1_Power,R3,1,100k,EN pull-up to VIN,0603,,,
+16,1_Power,"C5,C6",2,22uF 10V X7R,Buck output,1206,,,
+17,1_Power,U6,1,AMS1117-3.3,LDO 3.3V 1A,SOT-223,LD1117S33,,Copper >=2cm2 under tab
+18,1_Power,C7,1,10uF 10V,LDO input,0805,,,
+19,1_Power,C8,1,22uF 10V tantalum,LDO output (stability),3528,,,Do not replace with ceramic only
+20,1_Power,C9,1,100nF,LDO output HF,0603,,,
+21,1_Power,"R30,R31",2,100k / 10k,24V sense divider to PA0,0603,,,New in v0.2
+22,1_Power,C30,1,100nF,24V sense filter,0603,,,New in v0.2
+23,2_MCU,U1,1,STM32F407VGT6,MCU Cortex-M4F 168MHz 1MB,LQFP-100,STM32F407VET6,,
+24,2_MCU,C_VDD,6,100nF,One per VDD pin,0603,,,
+25,2_MCU,C_BULK,1,4.7uF,VDD bulk,0805,,,
+26,2_MCU,"C_VCAP1,C_VCAP2",2,2.2uF low-ESR X7R,VCAP_1 / VCAP_2,0603,,,Mandatory
+27,2_MCU,FB2,1,600R@100MHz,VDDA ferrite,0603,,,
+28,2_MCU,C_VDDA,2,1uF + 100nF,VDDA / VREF+ decoupling,0603,,,
+29,2_MCU,Y1,1,8MHz CL=12pF,HSE crystal,3225,,,
+30,2_MCU,"C_Y1a,C_Y1b",2,18pF C0G,HSE load caps,0603,,,Per crystal CL
+31,2_MCU,Y2,1,32.768kHz CL<=7pF,LSE crystal,3215,,,Low CL required (ST AN2867)
+32,2_MCU,"C_Y2a,C_Y2b",2,8.2pF C0G,LSE load caps,0603,,,Per crystal CL
+33,2_MCU,U9,1,TPS3823-33DBVR,Supervisor + watchdog 1.6s,SOT-23-5,,,Check pinout
+34,2_MCU,D10,1,BAT54,Diode RESET->NRST (pull-down only),SOD-323,,,
+35,2_MCU,C10,1,100nF,NRST,0603,,,
+36,2_MCU,SW2,1,Tactile 6x6,Reset button (to U9 MR),SMD,,,
+37,2_MCU,JP1,1,2-pin header + jumper,WDI disconnect for debug,2.54mm,,,
+38,2_MCU,"R5,R6",2,10k,BOOT0 / BOOT1 pull-down,0603,,,
+39,2_MCU,TP1,1,Test pad,BOOT0,-,,,
+40,2_MCU,BT1,1,CR2032 + SMD holder,RTC backup,SMD,,,
+41,2_MCU,D11,1,BAT54C,VBAT OR-ing (common cathode),SOT-23,,,
+42,2_MCU,C11,1,100nF,VBAT,0603,,,
+43,3_Input,U1_IN1..8,8,PC817C,Optocoupler CTR 200-400%,SMD-4 / DIP-4,TLP291,,
+44,3_Input,R1_IN1..8,8,4.7k,Input current limit,1206,,,0.25W
+45,3_Input,LED1_IN1..8,8,Red LED,Input indicator (field side),0805,,,
+46,3_Input,D1_IN1..8,8,1N4148W,Reverse protection,SOD-123,,,
+47,3_Input,TVS1_IN1..8,8,SMAJ33CA,Bidirectional TVS,SMA,,,DNP in first prototype
+48,3_Input,R2_IN1..8,8,10k,MCU-side pull-up,0603,,,
+49,3_Input,C1_IN1..8,8,100nF,MCU-side filter,0603,,,
+50,3_Input,"J3,J4",2,Pluggable terminal 8-pin,Inputs IN1+..IN8-,5.08mm,,,
+51,4_Network,J9,1,W5500 module (WIZ850io or equivalent),Ethernet module with RJ45,Header,,,Buy first; build footprint from actual module
+52,4_Network,"R_W1..R_W3",3,10k,W5500 CS / INT / RST pull-ups,0603,,,
+53,4_Network,"R_W4,R_W5",2,33R,SPI1 SCK / MOSI series,0603,,,
+54,4_Network,"C_W1,C_W2",2,10uF + 100nF,W5500 module supply,0805/0603,,,
+55,4_Network,U4,1,24AA02E48T-I/OT,EEPROM with EUI-48 MAC,SOT-23-5,,,I2C 0x50; MAC at 0xFA-0xFF
+56,4_Network,"R7,R8",2,4.7k,I2C1 pull-ups,0603,,,
+57,4_Network,C12,1,100nF,EEPROM decoupling,0603,,,
+58,5_Memory_UI,U3,1,W25Q64JVSSIQ,8MB SPI flash,SOIC-8,W25Q128JV,,
+59,5_Memory_UI,R_F1..R_F3,3,10k,Flash CS / WP / HOLD pull-ups,0603,,,
+60,5_Memory_UI,C_F1,1,100nF,Flash decoupling,0603,,,
+61,5_Memory_UI,LED1-LED5,5,LED green/green/yellow/blue/red,PWR RUN LINK SERVER ERROR,0805,,,
+62,5_Memory_UI,R_L1..R_L5,5,1k,LED resistors,0603,,,Blue may need 470R
+63,5_Memory_UI,SW1,1,Tactile 6x6,Factory reset,SMD,,,
+64,5_Memory_UI,"R_B1,R_T1",2,10k,Button / tamper pull-ups,0603,,,
+65,5_Memory_UI,"C_B1,C_T1",2,100nF,Button / tamper filter,0603,,,
+66,5_Memory_UI,J5,1,Pluggable terminal 2-pin,Tamper switch,5.08mm,,,
+67,5_Memory_UI,J6,1,2x5 1.27mm header,SWD (ARM Cortex Debug),SMD,,,
+68,5_Memory_UI,J7,1,1x4 2.54mm header,UART debug 3.3V,THT,,,
+69,6_Expansion,J8,1,2x8 2.54mm header,Expansion (4G / RS485),THT,,,
+70,6_Expansion,R_E1..R_E6,6,100R,Series protection on expansion signals,0603,,,
+71,PCB,-,1,PCB 4-layer,~100x80mm FR4 1.6mm ENIG,-,,,
+72,Enclosure,-,1,DIN rail enclosure UL94 V-0,Fits 100x80 PCB,-,,,

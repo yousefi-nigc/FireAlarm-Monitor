@@ -48,3 +48,6 @@ firmware/bootloader/*.uvguix.*
 # TLS secrets (keep ca.key offline)
 server/tls/*.key
 server/tls/*.srl
+
+# Office lock files
+~$*

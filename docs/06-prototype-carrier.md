@@ -7,7 +7,8 @@
 | شبکه | ماژول آماده W5500 روی سوکت |
 | PCB | دولایه، حدود 100 × 100 میلی‌متر، FR4، ضخامت 1.6mm، مس 1oz |
 | فایل‌ها | [فهرست اتصال‌ها](../hardware/proto/FAM-PROTO_netlist.csv) · [فهرست نت‌ها](../hardware/proto/FAM-PROTO_nets.csv) · [فهرست خرید](../hardware/proto/FAM-PROTO_BOM.csv) |
-| تولید فایل‌ها | `hardware/proto/gen_proto.py` (یک منبع واحد؛ بعد از هر تغییر دوباره اجرا شود) |
+| **نقشه شماتیک** | [PDF شش‌برگی](../hardware/proto/schematic/FAM-PROTO_schematic.pdf) و هر برگه جدا به‌صورت SVG در `hardware/proto/schematic/` |
+| تولید فایل‌ها | `hardware/proto/gen_proto.py` (فهرست‌ها) و `hardware/proto/draw_proto.py` (نقشه)؛ هر دو از یک منبع، بعد از هر تغییر دوباره اجرا شوند |
 
 ## 1. چرا این برد؟
 

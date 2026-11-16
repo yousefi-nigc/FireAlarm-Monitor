@@ -41,6 +41,7 @@ static void apply_config(void)
     g_cfg.server_port = g_conf.server_port;
     memcpy(g_cfg.ntp_ip, g_conf.ntp_ip, 4);
     g_cfg.use_dhcp = g_conf.use_dhcp != 0u;
+    g_cfg.use_tls = g_conf.use_tls != 0u;
     memcpy(g_cfg.static_ip, g_conf.ip, 4);
     memcpy(g_cfg.static_mask, g_conf.mask, 4);
     memcpy(g_cfg.static_gw, g_conf.gw, 4);

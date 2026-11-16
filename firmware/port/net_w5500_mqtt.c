@@ -19,6 +19,8 @@
 #include "mqtt_interface.h"
 #include "http_w5500.h"
 #include "net_w5500_hw.h"
+#include "tls_w5500.h"
+#include "app_config.h"
 
 #define SOCK_DHCP            0
 #define SOCK_MQTT            1
@@ -69,6 +71,7 @@ static void mqtt_close(void)
         MQTTDisconnect(&s_mqtt);
     }
     s_mqtt.isconnected = 0;
+    tls_stop();
     close(SOCK_MQTT);
 }
 
@@ -82,6 +85,11 @@ static void mqtt_try_connect(void)
         bio_log("server %u.%u.%u.%u unreachable\r\n", s_cfg->server_ip[0],
                 s_cfg->server_ip[1], s_cfg->server_ip[2], s_cfg->server_ip[3]);
         return;
+    }
+    if (s_cfg->use_tls && !tls_start(&s_net, APP_TLS_HOSTNAME)) {
+        disconnect(SOCK_MQTT);
+        close(SOCK_MQTT);
+        return;                                  /* reason already logged */
     }
     MQTTClientInit(&s_mqtt, &s_net, MQTT_CMD_TIMEOUT_MS, s_tx, sizeof s_tx, s_rx, sizeof s_rx);
     opt.MQTTVersion = 4;

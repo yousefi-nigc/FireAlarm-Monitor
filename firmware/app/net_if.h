@@ -21,6 +21,7 @@ typedef struct {
     uint16_t server_port;
     uint8_t  ntp_ip[4];
     bool     use_dhcp;
+    bool     use_tls;          /* MQTT over TLS, server name APP_TLS_HOSTNAME */
     uint8_t  static_ip[4];
     uint8_t  static_mask[4];
     uint8_t  static_gw[4];

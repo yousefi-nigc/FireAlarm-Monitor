@@ -55,7 +55,9 @@
 
 /* Defaults until the configuration web page and flash storage exist */
 #define APP_DEFAULT_SERVER_IP   { 192, 168, 1, 100 }
-#define APP_DEFAULT_SERVER_PORT 1883u
+#define APP_DEFAULT_SERVER_PORT 8883u     /* MQTT over TLS */
+#define APP_DEFAULT_USE_TLS     1
+#define APP_TLS_HOSTNAME        "fam-server"   /* name in the server certificate (server/tls) */
 #define APP_DEFAULT_CLIENT_ID   "TEH-000"
 #define APP_DEFAULT_TOKEN       "PUT_DEVICE_ACCESS_TOKEN_HERE"
 #define APP_DEFAULT_NTP_IP      { 192, 168, 1, 1 }

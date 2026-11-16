@@ -9,15 +9,23 @@ services:
     restart: unless-stopped
     ports:
       - "8080:9090"
-      - "1883:1883"
+      - "1883:1883"     # MQTT without TLS (demo / pilot only)
+      - "8883:8883"     # MQTT over TLS (boards with TLS enabled)
     environment:
       TB_QUEUE_TYPE: in-memory
+      # MQTT over TLS with the certificate from tls/make_certs.sh
+      MQTT_SSL_ENABLED: "true"
+      MQTT_SSL_BIND_PORT: 8883
+      MQTT_SSL_CREDENTIALS_TYPE: PEM
+      MQTT_SSL_PEM_CERT: /config/tls/server.pem
+      MQTT_SSL_PEM_KEY: /config/tls/server.key
       # Mark a building "inactive" if no message arrives for 2 minutes (heartbeat is 30 s)
       DEFAULT_INACTIVITY_TIMEOUT: 120
       DEFAULT_STATE_CHECK_INTERVAL: 10
     volumes:
       - fam-tb-data:/data
       - fam-tb-logs:/var/log/thingsboard
+      - ./tls:/config/tls:ro
 
 volumes:
   fam-tb-data:

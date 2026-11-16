@@ -78,6 +78,39 @@ python simulator\ota_test.py --bin ..\firmware\cubemx\Projects\MDK-ARM\FAM-GW\FA
 > دستگاه `TEH-OTA` فقط برای آزمون است و بدون مختصات روی نقشه دیده نمی‌شود؛ می‌توانید آن را از
 > Entities → Devices پاک کنید. بسته‌های آزمایشی هم در Advanced features → OTA updates می‌مانند.
 
+## رمزنگاری (TLS)
+
+ThingsBoard علاوه بر 1883، **MQTT روی TLS** را روی پورت **8883** دارد.
+
+**ساخت گواهی‌ها** (یک بار؛ در Git Bash):
+
+```
+cd G:\FireAlarm-Monitor\server\tls
+bash make_certs.sh 10.20.30.40          # IP سرور (اختیاری، چند تا هم می‌شود)
+```
+
+| فایل | محتوا | نگهداری |
+|---|---|---|
+| `ca.pem` | گواهی CA داخلی | عمومی؛ داخل فریمور |
+| `ca.key` | کلید خصوصی CA | **محرمانه** — جایی امن و آفلاین؛ هرگز در Git |
+| `server.pem` | گواهی سرور (نام `fam-server`) + CA | روی سرور |
+| `server.key` | کلید خصوصی سرور | **محرمانه** — فقط روی سرور؛ هرگز در Git |
+
+`make_certs.sh` اگر `ca.key` موجود باشد CA جدید نمی‌سازد و فقط گواهی سرور را تازه می‌کند؛ پس با
+عوض شدن IP سرور، بردها نیازی به فریمور جدید ندارند.
+
+**آزمون:** `python tls\tls_test.py` همان تنظیمات برد (TLS 1.2، همان مجموعه رمز، نام `fam-server`،
+CA داخلی) را امتحان می‌کند. نتیجه روی ThingsBoard 3.9.1:
+
+```
+handshake OK: TLSv1.2, ECDHE-ECDSA-AES128-GCM-SHA256, server CN fam-server
+unknown CA rejected: OK
+MQTT over TLS: connected and published OK
+RESULT: PASS
+```
+
+> در نصب نهایی، پورت **1883 را ببندید** (خطش را از `docker-compose.yml` بردارید) تا فقط اتصال رمزنگاری‌شده ممکن باشد.
+
 ## نکته برای نصب در شبکه شرکت
 
 - نقشه داشبورد از کاشی‌های **OpenStreetMap** استفاده می‌کند که **اینترنت لازم دارد**. در شبکه داخلی

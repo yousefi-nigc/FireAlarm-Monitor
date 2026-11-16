@@ -22,7 +22,7 @@ typedef struct {
     uint8_t  server_ip[4];
     uint16_t server_port;
     uint8_t  use_dhcp;
-    uint8_t  reserved;
+    uint8_t  use_tls;       /* MQTT over TLS (was reserved, 0 in old settings) */
     uint8_t  ip[4];
     uint8_t  mask[4];
     uint8_t  gw[4];

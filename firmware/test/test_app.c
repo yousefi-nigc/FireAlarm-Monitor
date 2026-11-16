@@ -263,6 +263,7 @@ static void test_config(void)
     CHECK(strcmp(c.client_id, APP_DEFAULT_CLIENT_ID) == 0);
     CHECK(strcmp(c.admin_pass, "FAM-010203") == 0);       /* from the MAC */
     CHECK(c.server_port == APP_DEFAULT_SERVER_PORT);
+    CHECK(c.use_tls == (APP_DEFAULT_USE_TLS ? 1u : 0u));
     snprintf(c.client_id, sizeof c.client_id, "TEH-007");
     CHECK(cfg_save(&c));
     memset(&c, 0, sizeof c);
@@ -327,7 +328,9 @@ static void test_web(void)
     CHECK(strstr(g_resp, APP_DEFAULT_TOKEN) == NULL);     /* secrets never shown */
     CHECK(strstr(g_resp, "FAM-010203") == NULL);
     CHECK(strstr(g_resp, "dir=\"rtl\"") != NULL);
+    CHECK(strstr(g_resp, "name=\"tls\"") != NULL && strstr(g_resp, "checked") != NULL);
     CHECK(http("GET /status.json", AUTH_DEFAULT, NULL) == 200);
+    CHECK(strstr(g_resp, "\"tls\":true") != NULL);
     CHECK(strstr(g_resp, "\"id\":\"TEH-000\"") != NULL);
     CHECK(http("GET /nothing", AUTH_DEFAULT, NULL) == 404);
 
@@ -338,6 +341,7 @@ static void test_web(void)
     CHECK(strcmp(c.client_id, "TEH-042") == 0 && strcmp(c.token, "abcDEF123") == 0);
     CHECK(c.server_ip[0] == 10 && c.server_ip[3] == 3 && c.use_dhcp == 1u && c.ntp_ip[3] == 1);
     CHECK(strcmp(c.admin_pass, "FAM-010203") == 0);       /* empty = unchanged */
+    CHECK(c.use_tls == 0u);                               /* box not ticked in FORM_OK */
     CHECK(cfg_load(&chk, k_mac) && strcmp(chk.client_id, "TEH-042") == 0 && strcmp(chk.token, "abcDEF123") == 0);
 
     /* invalid input is rejected and nothing changes */
@@ -352,7 +356,8 @@ static void test_web(void)
     /* static IP and password change */
     CHECK(http("POST /save", AUTH_DEFAULT,
                "id=TEH-043&srv=10.1.2.3&port=1883&ip=10.1.2.50&mask=255.255.255.0&gw=10.1.2.1&ntp=10.1.2.1"
-               "&pass=NewPass123&pass2=NewPass123") == 200);
+               "&pass=NewPass123&pass2=NewPass123&tls=1") == 200);
+    CHECK(c.use_tls == 1u);
     CHECK(c.use_dhcp == 0u && c.ip[3] == 50 && c.gw[3] == 1);
     CHECK(strcmp(c.token, "abcDEF123") == 0);             /* token kept */
     CHECK(http("GET /", AUTH_DEFAULT, NULL) == 401);      /* old password no longer works */

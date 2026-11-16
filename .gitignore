@@ -44,3 +44,7 @@ firmware/cubemx/Projects/MDK-ARM/*.uvguix.*
 firmware/bootloader/FAM-BOOT/
 firmware/bootloader/build_log.txt
 firmware/bootloader/*.uvguix.*
+
+# TLS secrets (keep ca.key offline)
+server/tls/*.key
+server/tls/*.srl

@@ -55,6 +55,7 @@ void cfg_defaults(fam_config_t *c, const uint8_t mac[6])
     memcpy(c->ntp_ip, ntp, 4);
     c->server_port = APP_DEFAULT_SERVER_PORT;
     c->use_dhcp = APP_USE_DHCP ? 1u : 0u;
+    c->use_tls = APP_DEFAULT_USE_TLS ? 1u : 0u;
     c->mask[0] = c->mask[1] = c->mask[2] = 255u;
 }
 

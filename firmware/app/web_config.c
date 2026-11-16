@@ -235,6 +235,8 @@ static int page_main(char *out, size_t cap)
     sb_add(&b, "<tr><td>آدرس IP</td><td dir=\"ltr\">%s</td></tr>", t);
     sb_add(&b, "<tr><td>اتصال به سرور</td><td class=\"%s\">%s</td></tr>",
            net_state() == NET_CONNECTED ? "ok" : "e", net_state() == NET_CONNECTED ? "وصل" : "قطع");
+    sb_add(&b, "<tr><td>رمزنگاری ارتباط (TLS)</td><td class=\"%s\">%s</td></tr>",
+           s_cfg->use_tls ? "ok" : "e", s_cfg->use_tls ? "فعال" : "غیرفعال");
     sb_add(&b, "<tr><td>ولتاژ تغذیه</td><td dir=\"ltr\">%u.%u V</td></tr>", st.v24_dv / 10u, st.v24_dv % 10u);
     sb_add(&b, "<tr><td>رویدادهای ارسال‌نشده</td><td>%u</td></tr>", (unsigned)st.queued);
     sb_add(&b, "<tr><td>رویدادهای گم‌شده</td><td>%lu</td></tr>", (unsigned long)st.dropped);
@@ -254,6 +256,8 @@ static int page_main(char *out, size_t cap)
     ip_str(t, sizeof t, s_cfg->server_ip);
     sb_add(&b, "\"></label><label>آدرس IP سرور<input name=\"srv\" value=\"%s\"></label>", t);
     sb_add(&b, "<label>پورت MQTT<input name=\"port\" value=\"%u\"></label>", s_cfg->server_port);
+    sb_add(&b, "<label><input name=\"tls\" type=\"checkbox\" value=\"1\" style=\"width:auto\"%s> "
+               "اتصال رمزنگاری‌شده TLS (پورت 8883)</label>", s_cfg->use_tls ? " checked" : "");
     sb_add(&b, "<label>Access Token دستگاه<input name=\"token\" type=\"password\" maxlength=\"47\" "
                "placeholder=\"خالی = بدون تغییر\"></label>");
     sb_add(&b, "<label><input name=\"dhcp\" type=\"checkbox\" value=\"1\" style=\"width:auto\"%s> "
@@ -281,8 +285,8 @@ static int status_json(char *out, size_t cap)
     app_get_status(&st);
     sb_add(&b, "{\"id\":\"");
     sb_esc(&b, s_cfg->client_id);
-    sb_add(&b, "\",\"fw\":\"%s\",\"server\":%s,\"channels\":%u,\"v24\":%u.%u,\"queued\":%u,\"dropped\":%lu,\"uptime_s\":%lu}",
-           APP_FW_VERSION, net_state() == NET_CONNECTED ? "true" : "false", (unsigned)st.channels,
+    sb_add(&b, "\",\"fw\":\"%s\",\"tls\":%s,\"server\":%s,\"channels\":%u,\"v24\":%u.%u,\"queued\":%u,\"dropped\":%lu,\"uptime_s\":%lu}",
+           APP_FW_VERSION, s_cfg->use_tls ? "true" : "false", net_state() == NET_CONNECTED ? "true" : "false", (unsigned)st.channels,
            st.v24_dv / 10u, st.v24_dv % 10u, (unsigned)st.queued, (unsigned long)st.dropped,
            (unsigned long)(bio_millis() / 1000u));
     return b.err ? -1 : reply(out, cap, 200, "application/json", NULL, s_body, b.len);
@@ -312,6 +316,7 @@ static const char *save_form(const char *body, size_t blen)
         snprintf(n.token, sizeof n.token, "%s", v);
     }
 
+    n.use_tls = (form_get(body, blen, "tls", v, sizeof v) && strcmp(v, "1") == 0) ? 1u : 0u;
     n.use_dhcp = (form_get(body, blen, "dhcp", v, sizeof v) && strcmp(v, "1") == 0) ? 1u : 0u;
     if (!form_get(body, blen, "ip", v, sizeof v) || !parse_ip(v, n.ip)) {
         if (!n.use_dhcp) return "IP ثابت نامعتبر است.";

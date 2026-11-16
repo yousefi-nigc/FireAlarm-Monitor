@@ -9,7 +9,9 @@
 #include "app.h"
 #include "app_config.h"
 #include "board_io.h"
+#include "event_log.h"
 #include "event_queue.h"
+#include "flash_if.h"
 #include "inputs.h"
 #include "net_if.h"
 #include "telemetry.h"
@@ -42,6 +44,36 @@ bool bio_read_mac(uint8_t mac[6]) { static const uint8_t m[6] = {0,4,0xA3,1,2,3}
 void bio_factory_reset(void) { f_factory_resets++; }
 const char *bio_boot_reason(void) { return "power_on"; }
 void bio_log(const char *fmt, ...) { (void)fmt; }
+
+/* ------------------------------------------------- fake NOR flash (16 KB) */
+#define FAKE_FLASH_SIZE (4u * FL_SECTOR_SIZE)
+static uint8_t f_flash[FAKE_FLASH_SIZE];
+static bool    f_flash_present = true;
+
+static void fake_flash_erase_all(void) { memset(f_flash, 0xFF, sizeof f_flash); }
+
+bool fl_init(uint32_t *size_bytes) { *size_bytes = FAKE_FLASH_SIZE; return f_flash_present; }
+bool fl_read(uint32_t addr, void *buf, uint32_t len)
+{
+    if (addr + len > FAKE_FLASH_SIZE) return false;
+    memcpy(buf, &f_flash[addr], len);
+    return true;
+}
+bool fl_program(uint32_t addr, const void *buf, uint32_t len)
+{
+    const uint8_t *p = (const uint8_t *)buf;
+    uint32_t i;
+    if (addr + len > FAKE_FLASH_SIZE || (addr % FL_PAGE_SIZE) + len > FL_PAGE_SIZE) return false;
+    for (i = 0; i < len; i++) f_flash[addr + i] &= p[i];      /* NOR: only 1 -> 0 */
+    return true;
+}
+bool fl_erase_sector(uint32_t addr)
+{
+    addr &= ~(FL_SECTOR_SIZE - 1u);
+    if (addr >= FAKE_FLASH_SIZE) return false;
+    memset(&f_flash[addr], 0xFF, FL_SECTOR_SIZE);
+    return true;
+}
 
 /* ---------------------------------------------------------- fake network */
 static net_state_t f_net = NET_DOWN;
@@ -122,10 +154,71 @@ static void test_json(void)
     CHECK(tm_v24_from_adc(2730) == 242);   /* 24.2 V */
 }
 
+static fam_event_t ev(uint64_t ts) { fam_event_t e; e.ts_ms = ts; e.channels = (uint16_t)(ts & 0x1FF); e.v24_dv = 270; return e; }
+
+static void test_elog(void)
+{
+    static event_log_t lg;
+    fam_event_t e, o;
+    uint32_t i;
+
+    /* basic order and persistence across a reboot */
+    fake_flash_erase_all();
+    CHECK(elog_init(&lg, 0, 64));                 /* clipped to the 4 sectors present */
+    CHECK(lg.nrec == 4u * ELOG_REC_PER_SECTOR);
+    CHECK(elog_count(&lg) == 0u && !elog_peek(&lg, &o));
+    for (i = 1; i <= 3u; i++) { e = ev(i); elog_push(&lg, &e); }
+    CHECK(elog_count(&lg) == 3u);
+    CHECK(elog_peek(&lg, &o) && o.ts_ms == 1u && o.channels == 1u && o.v24_dv == 270u);
+    elog_pop(&lg);
+    CHECK(elog_init(&lg, 0, 64));                 /* reboot */
+    CHECK(elog_count(&lg) == 2u);
+    CHECK(elog_peek(&lg, &o) && o.ts_ms == 2u);   /* sent record is not resent */
+    elog_pop(&lg); elog_pop(&lg);
+    CHECK(elog_count(&lg) == 0u && !elog_peek(&lg, &o));
+    CHECK(elog_init(&lg, 0, 64) && elog_count(&lg) == 0u);
+    e = ev(4); elog_push(&lg, &e);                /* sequence continues after reboot */
+    CHECK(lg.seq == 4u);
+
+    /* wrap-around: 600 events into 512 slots drops the oldest sector (128) */
+    fake_flash_erase_all();
+    CHECK(elog_init(&lg, 0, 64));
+    for (i = 0; i < 600u; i++) { e = ev(i); elog_push(&lg, &e); }
+    CHECK(elog_dropped(&lg) == 128u);
+    CHECK(elog_count(&lg) == 472u);
+    CHECK(elog_peek(&lg, &o) && o.ts_ms == 128u);
+    CHECK(elog_init(&lg, 0, 64) && elog_count(&lg) == 472u);
+    CHECK(elog_peek(&lg, &o) && o.ts_ms == 128u);
+
+    /* power loss in the middle of a write: torn record is ignored */
+    fake_flash_erase_all();
+    CHECK(elog_init(&lg, 0, 64));
+    e = ev(10); elog_push(&lg, &e);
+    e = ev(11); elog_push(&lg, &e);
+    { uint8_t torn[8] = { 0xFE, 0x01, 0xFF, 0xFF, 0x02, 0x00, 0x00, 0x00 };
+      CHECK(fl_program(2u * ELOG_REC_SIZE, torn, sizeof torn)); }
+    CHECK(elog_init(&lg, 0, 64) && elog_count(&lg) == 2u);
+    e = ev(12); elog_push(&lg, &e);               /* skips the damaged slot */
+    CHECK(lg.head == 4u);
+    CHECK(elog_init(&lg, 0, 64) && elog_count(&lg) == 3u);
+    elog_pop(&lg); elog_pop(&lg);
+    CHECK(elog_peek(&lg, &o) && o.ts_ms == 12u);
+
+    /* no flash chip: RAM fallback */
+    f_flash_present = false;
+    CHECK(!elog_init(&lg, 0, 64));
+    e = ev(20); elog_push(&lg, &e);
+    CHECK(elog_count(&lg) == 1u && elog_peek(&lg, &o) && o.ts_ms == 20u);
+    elog_pop(&lg);
+    CHECK(elog_count(&lg) == 0u);
+    f_flash_present = true;
+}
+
 static void test_app_flow(void)
 {
     app_status_t st;
 
+    fake_flash_erase_all();
     f_now = 1000; f_channels = 0; f_net = NET_DOWN; f_unix = 0;
     app_init();
     run_ms(1000);
@@ -141,6 +234,12 @@ static void test_app_flow(void)
     CHECK(f_publish_count == 0);
     f_channels = 0;
     run_ms(300);
+    app_get_status(&st);
+    CHECK(st.queued == 2u);
+
+    /* power loss while offline: both events survive the reboot */
+    app_init();
+    run_ms(100);
     app_get_status(&st);
     CHECK(st.queued == 2u);
 
@@ -179,6 +278,7 @@ int main(void)
     test_debounce();
     test_queue();
     test_json();
+    test_elog();
     test_app_flow();
     printf("tests: %d passed, %d failed\n", g_test_pass, g_test_fail);
     g_test_done = 1;

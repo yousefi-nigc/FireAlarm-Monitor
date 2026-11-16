@@ -2,7 +2,7 @@
 #include "app.h"
 #include "app_config.h"
 #include "board_io.h"
-#include "event_queue.h"
+#include "event_log.h"
 #include "inputs.h"
 #include "telemetry.h"
 
@@ -10,7 +10,7 @@ static const char *const k_names[APP_NUM_CHANNELS] = APP_INPUT_KEYS;
 
 static struct {
     inputs_t      in;
-    event_queue_t q;
+    event_log_t   log;
     uint8_t       mac[6];
     uint16_t      v24_dv;
     uint32_t      v24_acc;
@@ -47,12 +47,25 @@ static void flush_queue(void)
 {
     fam_event_t e;
 
-    while (net_state() == NET_CONNECTED && eq_peek(&g.q, &e)) {
+    while (net_state() == NET_CONNECTED && elog_peek(&g.log, &e)) {
         int n = tm_build_telemetry(g.json, sizeof g.json, &e);
         if (n < 0 || !net_publish(APP_TOPIC_TELEMETRY, g.json, (size_t)n)) {
             return;
         }
-        eq_pop(&g.q);
+        elog_pop(&g.log);
+        g.sent++;
+    }
+}
+
+/* Heartbeats are not stored: a missed one is replaced by the next. */
+static void send_heartbeat(void)
+{
+    fam_event_t e;
+    int n;
+
+    snapshot(&e);
+    n = tm_build_telemetry(g.json, sizeof g.json, &e);
+    if (n > 0 && net_publish(APP_TOPIC_TELEMETRY, g.json, (size_t)n)) {
         g.sent++;
     }
 }
@@ -88,7 +101,7 @@ static void poll_inputs(uint32_t now)
             }
         }
         snapshot(&e);
-        eq_push(&g.q, &e);     /* events are queued even while offline */
+        elog_push(&g.log, &e); /* stored in flash first, so a power loss cannot lose it */
         flush_queue();         /* and sent at once when online */
     }
 }
@@ -116,17 +129,14 @@ static void poll_net(uint32_t now)
     if (ns == NET_CONNECTED) {
         g.t_net_ok = now;
         if (g.last_net != NET_CONNECTED) {
-            bio_log("server connected, %u queued\r\n", (unsigned)eq_count(&g.q));
+            bio_log("server connected, %u queued\r\n", (unsigned)elog_count(&g.log));
             send_attributes();
             g.t_heartbeat = now - APP_HEARTBEAT_MS;   /* heartbeat right away */
         }
         flush_queue();
-        if ((uint32_t)(now - g.t_heartbeat) >= APP_HEARTBEAT_MS) {
-            fam_event_t e;
+        if ((uint32_t)(now - g.t_heartbeat) >= APP_HEARTBEAT_MS && elog_count(&g.log) == 0u) {
             g.t_heartbeat = now;
-            snapshot(&e);
-            eq_push(&g.q, &e);
-            flush_queue();
+            send_heartbeat();
         }
     } else if (g.last_net == NET_CONNECTED) {
         bio_log("server connection lost\r\n");
@@ -146,7 +156,7 @@ static void poll_ui(uint32_t now)
     bio_led(BIO_LED_LINK, ns != NET_DOWN);
     bio_led(BIO_LED_SERVER, ns == NET_CONNECTED);
     bio_led(BIO_LED_ERROR, (uint32_t)(now - g.t_net_ok) >= APP_NET_LOST_ERROR_MS
-                           || g.q.dropped != 0u);
+                           || elog_dropped(&g.log) != 0u);
 
     if (bio_factory_button()) {
         if (g.t_button == 0u) {
@@ -165,7 +175,11 @@ void app_init(void)
     uint32_t now = bio_millis();
 
     memset(&g, 0, sizeof g);
-    eq_init(&g.q);
+    if (elog_init(&g.log, APP_ELOG_BASE, APP_ELOG_SECTORS)) {
+        bio_log("event log: flash, %u unsent\r\n", (unsigned)elog_count(&g.log));
+    } else {
+        bio_log("event log: flash not found, using RAM\r\n");
+    }
     inputs_init(&g.in, APP_NUM_CHANNELS, APP_DEBOUNCE_MS, bio_read_channels());
     g.v24_dv = tm_v24_from_adc(bio_read_v24_raw());
     if (!bio_read_mac(g.mac)) {
@@ -197,7 +211,7 @@ void app_get_status(app_status_t *st)
 {
     st->channels = inputs_state(&g.in);
     st->v24_dv = g.v24_dv;
-    st->queued = eq_count(&g.q);
-    st->dropped = g.q.dropped;
+    st->queued = (uint16_t)elog_count(&g.log);
+    st->dropped = elog_dropped(&g.log);
     st->sent = g.sent;
 }

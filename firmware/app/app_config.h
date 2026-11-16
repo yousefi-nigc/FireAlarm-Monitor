@@ -20,8 +20,13 @@
 #define APP_FACTORY_HOLD_MS     10000u   /* hold factory button 10 s            */
 #define APP_NET_LOST_ERROR_MS   300000u  /* ERROR LED after 5 min without server */
 
-/* Store-and-forward queue (RAM). Oldest entry is dropped when full. */
+/* RAM queue: used only if the flash chip does not answer, or a write fails. */
 #define APP_EVENT_QUEUE_LEN     64u
+
+/* Persistent event log in the W25Q64: first 256 KB (64 sectors, 8192 events).
+ * The rest of the 8 MB is reserved for configuration and the OTA image. */
+#define APP_ELOG_BASE           0x000000u
+#define APP_ELOG_SECTORS        64u
 
 /* 24 V sense: 100k / 10k divider into a 12-bit ADC with 3.3 V reference.
  * Result is in tenths of a volt to avoid floating point in printf. */

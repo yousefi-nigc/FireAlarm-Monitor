@@ -584,6 +584,11 @@
               <FilePath>../../../app/event_queue.c</FilePath>
             </File>
             <File>
+              <FileName>event_log.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../app/event_log.c</FilePath>
+            </File>
+            <File>
               <FileName>telemetry.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../app/telemetry.c</FilePath>
@@ -602,6 +607,11 @@
               <FileName>net_w5500_mqtt.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../port/net_w5500_mqtt.c</FilePath>
+            </File>
+            <File>
+              <FileName>w25q_stm32.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../port/w25q_stm32.c</FilePath>
             </File>
           </Files>
         </Group>

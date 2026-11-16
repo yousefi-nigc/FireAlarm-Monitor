@@ -18,6 +18,7 @@
 #include "MQTTClient.h"
 #include "mqtt_interface.h"
 #include "http_w5500.h"
+#include "net_w5500_hw.h"
 
 #define SOCK_DHCP            0
 #define SOCK_MQTT            1
@@ -281,5 +282,8 @@ bool net_subscribe(const char *topic_filter)
 }
 
 void net_get_ip(uint8_t ip[4]) { getSIPR(ip); }
+
+uint8_t net_hw_version(void) { return getVERSIONR(); }
+bool    net_hw_link(void)    { return wizphy_getphylink() == PHY_LINK_ON; }
 
 void net_tick_1ms(void) { MilliTimer_Handler(); }

@@ -29,6 +29,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "app.h"
+#include "selftest.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -102,6 +103,9 @@ int main(void)
   MX_USART2_UART_Init();
   MX_USART3_UART_Init();
   /* USER CODE BEGIN 2 */
+  if (selftest_requested()) {
+    selftest_run();                 /* Factory button held at power-up: hardware test */
+  }
   app_init();
   /* USER CODE END 2 */
 
@@ -176,10 +180,20 @@ void SystemClock_Config(void)
 void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
-  /* User can add his own implementation to report the HAL error return state */
+  /* Fatal HAL error during start-up (for example a crystal that does not
+     start). Blink the ERROR LED (PD15) fast using registers only, because
+     GPIO may not be initialised yet. The external watchdog is not refreshed,
+     so the board resets after about 1.6 s and tries again; with jumper JP1
+     open (debugging) it keeps blinking. */
   __disable_irq();
+  RCC->AHB1ENR |= RCC_AHB1ENR_GPIODEN;
+  (void)RCC->AHB1ENR;
+  GPIOD->MODER = (GPIOD->MODER & ~(3u << 30)) | (1u << 30);
   while (1)
   {
+    volatile uint32_t n;
+    GPIOD->ODR ^= 1u << 15;
+    for (n = 0; n < 800000u; n++) { }
   }
   /* USER CODE END Error_Handler_Debug */
 }

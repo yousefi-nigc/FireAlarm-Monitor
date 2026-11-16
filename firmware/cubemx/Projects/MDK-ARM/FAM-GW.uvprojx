@@ -334,7 +334,7 @@
               <MiscControls />
               <Define>USE_HAL_DRIVER,STM32F407xx,_WIZCHIP_=5500,USER_VECT_TAB_ADDRESS,VECT_TAB_OFFSET=0x8000</Define>
               <Undefine />
-              <IncludePath>../../../app;../../../lib/ioLibrary_Driver/Ethernet;../../../lib/ioLibrary_Driver/Ethernet/W5500;../../../lib/ioLibrary_Driver/Internet/DHCP;../../../lib/ioLibrary_Driver/Internet/MQTT;../../../lib/ioLibrary_Driver/Internet/MQTT/MQTTPacket/src;../../Core/Inc;../../Drivers/STM32F4xx_HAL_Driver/Inc;../../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../../Drivers/CMSIS/Include</IncludePath>
+              <IncludePath>../../../app;../../../port;../../../lib/ioLibrary_Driver/Ethernet;../../../lib/ioLibrary_Driver/Ethernet/W5500;../../../lib/ioLibrary_Driver/Internet/DHCP;../../../lib/ioLibrary_Driver/Internet/MQTT;../../../lib/ioLibrary_Driver/Internet/MQTT/MQTTPacket/src;../../Core/Inc;../../Drivers/STM32F4xx_HAL_Driver/Inc;../../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../../Drivers/CMSIS/Include</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -642,6 +642,11 @@
               <FileName>http_w5500.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../port/http_w5500.c</FilePath>
+            </File>
+            <File>
+              <FileName>selftest_stm32.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../port/selftest_stm32.c</FilePath>
             </File>
           </Files>
         </Group>

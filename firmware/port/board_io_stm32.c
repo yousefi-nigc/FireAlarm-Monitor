@@ -198,10 +198,8 @@ bool bio_read_mac(uint8_t mac[6])
                             I2C_MEMADD_SIZE_8BIT, mac, 6, 50) == HAL_OK;
 }
 
-void bio_factory_reset(void)
+void bio_reboot(void)
 {
-    /* TODO: erase the configuration sector in the W25Q64 when it exists. */
-    HAL_RTCEx_BKUPWrite(&hrtc, RTC_BKP_DR0, 0);
     NVIC_SystemReset();
 }
 

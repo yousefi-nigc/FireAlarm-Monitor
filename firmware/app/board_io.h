@@ -47,8 +47,8 @@ void bio_set_unix_ms(uint64_t unix_ms);
 /* Read the unique MAC address from the 24AA02E48 EEPROM. */
 bool bio_read_mac(uint8_t mac[6]);
 
-/* Erase stored configuration and reboot (does not return on the board). */
-void bio_factory_reset(void);
+/* Restart the microcontroller (does not return on the board). */
+void bio_reboot(void);
 
 /* Reason for the last reset, e.g. "power_on", "watchdog", "pin". */
 const char *bio_boot_reason(void);

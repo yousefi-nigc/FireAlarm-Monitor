@@ -28,6 +28,16 @@
 #define APP_ELOG_BASE           0x000000u
 #define APP_ELOG_SECTORS        64u
 
+/* Settings: two 4 KB sectors right after the event log. */
+#define APP_CFG_BASE            0x040000u
+
+/* Web configuration page */
+#define APP_WEB_PORT            80u
+#define APP_WEB_USER            "admin"
+#define APP_WEB_MAX_FAILS       5u        /* wrong passwords before lockout */
+#define APP_WEB_LOCKOUT_MS      60000u
+#define APP_REBOOT_DELAY_MS     1000u     /* after saving, let the reply go out */
+
 /* 24 V sense: 100k / 10k divider into a 12-bit ADC with 3.3 V reference.
  * Result is in tenths of a volt to avoid floating point in printf. */
 #define APP_V24_DIV_NUM         110u

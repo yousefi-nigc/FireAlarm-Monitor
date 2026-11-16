@@ -6,7 +6,7 @@
  *   Internet/MQTT/  Paho embedded MQTT client + mqtt_interface
  * Time is synchronised with a minimal SNTP request on a UDP socket.
  *
- * Sockets: 0 = DHCP, 1 = MQTT, 2 = SNTP.
+ * Sockets: 0 = DHCP, 1 = MQTT, 2 = SNTP, 3 = HTTP (web page).
  */
 #include <string.h>
 #include "main.h"
@@ -17,6 +17,7 @@
 #include "dhcp.h"
 #include "MQTTClient.h"
 #include "mqtt_interface.h"
+#include "http_w5500.h"
 
 #define SOCK_DHCP            0
 #define SOCK_MQTT            1
@@ -214,6 +215,9 @@ void net_poll(void)
         s_state = NET_LINK_UP;
         return;
     }
+
+    /* configuration web page */
+    http_poll();
 
     /* time */
     if ((uint32_t)(now - s_t_sntp) >= (s_time_ok ? SNTP_RESYNC_MS : SNTP_RETRY_MS)) {

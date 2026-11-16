@@ -1,24 +1,12 @@
 #include <string.h>
 #include "event_log.h"
 #include "flash_if.h"
+#include "crc32.h"
 
 #define ST_EMPTY    0xFFu
 #define ST_WRITTEN  0xFEu
 #define ST_SENT     0xFCu
 #define REC_VERSION 1u
-
-static uint32_t crc32(const uint8_t *p, uint32_t n)
-{
-    uint32_t c = 0xFFFFFFFFu;
-    while (n--) {
-        unsigned k;
-        c ^= *p++;
-        for (k = 0; k < 8u; k++) {
-            c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
-        }
-    }
-    return ~c;
-}
 
 static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
@@ -48,7 +36,7 @@ static uint8_t read_rec(const event_log_t *lg, uint32_t i, uint8_t r[ELOG_REC_SI
     if ((r[0] != ST_WRITTEN && r[0] != ST_SENT) || r[1] != REC_VERSION) {
         return 0;
     }
-    if (crc32(&r[4], 16) != get32(&r[20])) {
+    if (crc32_calc(&r[4], 16) != get32(&r[20])) {
         return 0;
     }
     return r[0];
@@ -173,7 +161,7 @@ void elog_push(event_log_t *lg, const fam_event_t *e)
     put32(&r[12], (uint32_t)(e->ts_ms >> 32));
     put16(&r[16], e->channels);
     put16(&r[18], e->v24_dv);
-    put32(&r[20], crc32(&r[4], 16));
+    put32(&r[20], crc32_calc(&r[4], 16));
     if (!fl_program(rec_addr(lg, lg->head), r, ELOG_REC_SIZE)) {
         eq_push(&lg->ram, e);          /* keep it in RAM rather than lose it */
         return;

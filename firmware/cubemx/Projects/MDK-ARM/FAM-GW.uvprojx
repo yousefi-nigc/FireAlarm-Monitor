@@ -589,6 +589,21 @@
               <FilePath>../../../app/event_log.c</FilePath>
             </File>
             <File>
+              <FileName>crc32.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../app/crc32.c</FilePath>
+            </File>
+            <File>
+              <FileName>config_store.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../app/config_store.c</FilePath>
+            </File>
+            <File>
+              <FileName>web_config.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../app/web_config.c</FilePath>
+            </File>
+            <File>
               <FileName>telemetry.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../app/telemetry.c</FilePath>
@@ -612,6 +627,11 @@
               <FileName>w25q_stm32.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../port/w25q_stm32.c</FilePath>
+            </File>
+            <File>
+              <FileName>http_w5500.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../port/http_w5500.c</FilePath>
             </File>
           </Files>
         </Group>

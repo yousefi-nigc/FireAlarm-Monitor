@@ -5,16 +5,19 @@
  */
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "app.h"
 #include "app_config.h"
 #include "board_io.h"
+#include "config_store.h"
 #include "event_log.h"
 #include "event_queue.h"
 #include "flash_if.h"
 #include "inputs.h"
 #include "net_if.h"
 #include "telemetry.h"
+#include "web_config.h"
 
 volatile int g_test_pass, g_test_fail, g_test_done;
 volatile int g_first_fail_line;
@@ -29,7 +32,7 @@ static uint16_t f_channels;
 static uint16_t f_v24_raw = 3080;     /* about 27.3 V */
 static uint64_t f_unix;
 static bool     f_leds[4];
-static int      f_factory_resets;
+static int      f_reboots;
 
 uint32_t bio_millis(void) { return f_now; }
 uint16_t bio_read_channels(void) { return f_channels; }
@@ -41,37 +44,52 @@ void bio_tick_1ms(void) { }
 uint64_t bio_unix_ms(void) { return f_unix ? f_unix + f_now : 0; }
 void bio_set_unix_ms(uint64_t ms) { f_unix = ms - f_now; }
 bool bio_read_mac(uint8_t mac[6]) { static const uint8_t m[6] = {0,4,0xA3,1,2,3}; memcpy(mac, m, 6); return true; }
-void bio_factory_reset(void) { f_factory_resets++; }
+void bio_reboot(void) { f_reboots++; }
 const char *bio_boot_reason(void) { return "power_on"; }
 void bio_log(const char *fmt, ...) { (void)fmt; }
 
-/* ------------------------------------------------- fake NOR flash (16 KB) */
+/* ------------------------------------------------- fake NOR flash
+ * Two windows of a large chip: 16 KB at 0 (event log) and 8 KB at
+ * APP_CFG_BASE (settings). Anything else is out of range. */
 #define FAKE_FLASH_SIZE (4u * FL_SECTOR_SIZE)
+#define FAKE_CFG_SIZE   (2u * FL_SECTOR_SIZE)
 static uint8_t f_flash[FAKE_FLASH_SIZE];
+static uint8_t f_cfg_flash[FAKE_CFG_SIZE];
 static bool    f_flash_present = true;
 
-static void fake_flash_erase_all(void) { memset(f_flash, 0xFF, sizeof f_flash); }
+static void fake_flash_erase_all(void) { memset(f_flash, 0xFF, sizeof f_flash); memset(f_cfg_flash, 0xFF, sizeof f_cfg_flash); }
+
+static uint8_t *fmap(uint32_t addr, uint32_t len)
+{
+    if (addr + len <= FAKE_FLASH_SIZE) return &f_flash[addr];
+    if (addr >= APP_CFG_BASE && addr + len <= APP_CFG_BASE + FAKE_CFG_SIZE) return &f_cfg_flash[addr - APP_CFG_BASE];
+    return NULL;
+}
 
 bool fl_init(uint32_t *size_bytes) { *size_bytes = FAKE_FLASH_SIZE; return f_flash_present; }
 bool fl_read(uint32_t addr, void *buf, uint32_t len)
 {
-    if (addr + len > FAKE_FLASH_SIZE) return false;
-    memcpy(buf, &f_flash[addr], len);
+    uint8_t *m = fmap(addr, len);
+    if (!m) return false;
+    memcpy(buf, m, len);
     return true;
 }
 bool fl_program(uint32_t addr, const void *buf, uint32_t len)
 {
     const uint8_t *p = (const uint8_t *)buf;
+    uint8_t *m = fmap(addr, len);
     uint32_t i;
-    if (addr + len > FAKE_FLASH_SIZE || (addr % FL_PAGE_SIZE) + len > FL_PAGE_SIZE) return false;
-    for (i = 0; i < len; i++) f_flash[addr + i] &= p[i];      /* NOR: only 1 -> 0 */
+    if (!m || (addr % FL_PAGE_SIZE) + len > FL_PAGE_SIZE) return false;
+    for (i = 0; i < len; i++) m[i] &= p[i];      /* NOR: only 1 -> 0 */
     return true;
 }
 bool fl_erase_sector(uint32_t addr)
 {
+    uint8_t *m;
     addr &= ~(FL_SECTOR_SIZE - 1u);
-    if (addr >= FAKE_FLASH_SIZE) return false;
-    memset(&f_flash[addr], 0xFF, FL_SECTOR_SIZE);
+    m = fmap(addr, FL_SECTOR_SIZE);
+    if (!m) return false;
+    memset(m, 0xFF, FL_SECTOR_SIZE);
     return true;
 }
 
@@ -214,6 +232,119 @@ static void test_elog(void)
     f_flash_present = true;
 }
 
+static const uint8_t k_mac[6] = { 0, 4, 0xA3, 1, 2, 3 };
+
+static void test_config(void)
+{
+    static fam_config_t c;
+
+    fake_flash_erase_all();
+    CHECK(!cfg_load(&c, k_mac));                          /* empty flash: defaults */
+    CHECK(strcmp(c.client_id, APP_DEFAULT_CLIENT_ID) == 0);
+    CHECK(strcmp(c.admin_pass, "FAM-010203") == 0);       /* from the MAC */
+    CHECK(c.server_port == APP_DEFAULT_SERVER_PORT);
+    snprintf(c.client_id, sizeof c.client_id, "TEH-007");
+    CHECK(cfg_save(&c));
+    memset(&c, 0, sizeof c);
+    CHECK(cfg_load(&c, k_mac) && strcmp(c.client_id, "TEH-007") == 0);
+    snprintf(c.client_id, sizeof c.client_id, "TEH-008");
+    CHECK(cfg_save(&c));                                  /* goes to the other sector */
+    CHECK(cfg_load(&c, k_mac) && strcmp(c.client_id, "TEH-008") == 0);
+    f_cfg_flash[FL_SECTOR_SIZE + 20u] ^= 0x01u;           /* damage the newest copy */
+    CHECK(cfg_load(&c, k_mac) && strcmp(c.client_id, "TEH-007") == 0);
+    cfg_erase();
+    CHECK(!cfg_load(&c, k_mac));
+}
+
+static char g_req[1536], g_resp[6144];
+
+static int http(const char *method_path, const char *auth_b64, const char *body)
+{
+    int n;
+    if (body) {
+        n = snprintf(g_req, sizeof g_req, "%s HTTP/1.1\r\nHost: fam\r\n%s%s%s"
+                     "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: %u\r\n\r\n%s",
+                     method_path, auth_b64 ? "Authorization: Basic " : "", auth_b64 ? auth_b64 : "",
+                     auth_b64 ? "\r\n" : "", (unsigned)strlen(body), body);
+    } else {
+        n = snprintf(g_req, sizeof g_req, "%s HTTP/1.1\r\nHost: fam\r\n%s%s%s\r\n", method_path,
+                     auth_b64 ? "Authorization: Basic " : "", auth_b64 ? auth_b64 : "", auth_b64 ? "\r\n" : "");
+    }
+    if (web_request_complete(g_req, (size_t)n) != 1) return -2;
+    n = web_handle(g_req, (size_t)n, g_resp, sizeof g_resp);
+    if (n < 0) return -1;
+    g_resp[n] = '\0';
+    return atoi(g_resp + 9);                              /* status code after "HTTP/1.1 " */
+}
+
+#define AUTH_DEFAULT "YWRtaW46RkFNLTAxMDIwMw=="           /* admin:FAM-010203 */
+#define AUTH_WRONG   "YWRtaW46d3JvbmdwYXNz"               /* admin:wrongpass  */
+#define AUTH_NEW     "YWRtaW46TmV3UGFzczEyMw=="           /* admin:NewPass123 */
+#define FORM_OK      "id=TEH-042&srv=10.1.2.3&port=1883&token=abcDEF123&dhcp=1&ip=&mask=&gw=&ntp=10.1.2.1&pass=&pass2="
+
+static void test_web(void)
+{
+    static fam_config_t c, chk;
+    uint32_t t;
+    int i;
+
+    fake_flash_erase_all();
+    f_now = 5000; f_net = NET_CONNECTED;
+    (void)cfg_load(&c, k_mac);
+    web_init(&c, k_mac);
+
+    /* request framing */
+    CHECK(web_request_complete("GET / HTTP/1.1\r\nHost: x", 23) == 0);
+    { const char *p = "POST /save HTTP/1.1\r\nContent-Length: 20\r\n\r\nid=TE";
+      CHECK(web_request_complete(p, strlen(p)) == 0); }
+
+    /* authentication */
+    CHECK(http("GET /", NULL, NULL) == 401);
+    CHECK(strstr(g_resp, "WWW-Authenticate: Basic") != NULL);
+    CHECK(http("GET /", AUTH_WRONG, NULL) == 401);
+    CHECK(http("GET /", AUTH_DEFAULT, NULL) == 200);
+    CHECK(strstr(g_resp, "TEH-000") != NULL);
+    CHECK(strstr(g_resp, APP_DEFAULT_TOKEN) == NULL);     /* secrets never shown */
+    CHECK(strstr(g_resp, "FAM-010203") == NULL);
+    CHECK(strstr(g_resp, "dir=\"rtl\"") != NULL);
+    CHECK(http("GET /status.json", AUTH_DEFAULT, NULL) == 200);
+    CHECK(strstr(g_resp, "\"id\":\"TEH-000\"") != NULL);
+    CHECK(http("GET /nothing", AUTH_DEFAULT, NULL) == 404);
+
+    /* save valid settings */
+    CHECK(!web_reboot_pending(NULL));
+    CHECK(http("POST /save", AUTH_DEFAULT, FORM_OK) == 200);
+    CHECK(web_reboot_pending(&t) && t == f_now);
+    CHECK(strcmp(c.client_id, "TEH-042") == 0 && strcmp(c.token, "abcDEF123") == 0);
+    CHECK(c.server_ip[0] == 10 && c.server_ip[3] == 3 && c.use_dhcp == 1u && c.ntp_ip[3] == 1);
+    CHECK(strcmp(c.admin_pass, "FAM-010203") == 0);       /* empty = unchanged */
+    CHECK(cfg_load(&chk, k_mac) && strcmp(chk.client_id, "TEH-042") == 0 && strcmp(chk.token, "abcDEF123") == 0);
+
+    /* invalid input is rejected and nothing changes */
+    CHECK(http("POST /save", AUTH_DEFAULT, "id=TEH-042&srv=10.1.2&port=1883&dhcp=1&ntp=10.1.2.1") == 400);
+    CHECK(http("POST /save", AUTH_DEFAULT, "id=%3Cscript%3E&srv=10.1.2.3&port=1883&dhcp=1&ntp=10.1.2.1") == 400);
+    CHECK(http("POST /save", AUTH_DEFAULT, "id=TEH-042&srv=10.1.2.3&port=70000&dhcp=1&ntp=10.1.2.1") == 400);
+    CHECK(http("POST /save", AUTH_DEFAULT, "id=TEH-042&srv=10.1.2.3&port=1883&ip=&mask=&gw=&ntp=10.1.2.1") == 400);
+    CHECK(http("POST /save", AUTH_DEFAULT, "id=TEH-042&srv=10.1.2.3&port=1883&dhcp=1&ntp=10.1.2.1&pass=NewPass123&pass2=Other123") == 400);
+    CHECK(http("POST /save", AUTH_DEFAULT, "id=TEH-042&srv=10.1.2.3&port=1883&dhcp=1&ntp=10.1.2.1&pass=short&pass2=short") == 400);
+    CHECK(strcmp(c.client_id, "TEH-042") == 0 && c.server_ip[3] == 3);
+
+    /* static IP and password change */
+    CHECK(http("POST /save", AUTH_DEFAULT,
+               "id=TEH-043&srv=10.1.2.3&port=1883&ip=10.1.2.50&mask=255.255.255.0&gw=10.1.2.1&ntp=10.1.2.1"
+               "&pass=NewPass123&pass2=NewPass123") == 200);
+    CHECK(c.use_dhcp == 0u && c.ip[3] == 50 && c.gw[3] == 1);
+    CHECK(strcmp(c.token, "abcDEF123") == 0);             /* token kept */
+    CHECK(http("GET /", AUTH_DEFAULT, NULL) == 401);      /* old password no longer works */
+    CHECK(http("GET /", AUTH_NEW, NULL) == 200);
+
+    /* lockout after 5 wrong passwords, released after one minute */
+    for (i = 0; i < 5; i++) (void)http("GET /", AUTH_WRONG, NULL);
+    CHECK(http("GET /", AUTH_NEW, NULL) == 429);
+    f_now += APP_WEB_LOCKOUT_MS + 1u;
+    CHECK(http("GET /", AUTH_NEW, NULL) == 200);
+}
+
 static void test_app_flow(void)
 {
     app_status_t st;
@@ -279,6 +410,8 @@ int main(void)
     test_queue();
     test_json();
     test_elog();
+    test_config();
+    test_web();
     test_app_flow();
     printf("tests: %d passed, %d failed\n", g_test_pass, g_test_fail);
     g_test_done = 1;

@@ -2,9 +2,11 @@
 #include "app.h"
 #include "app_config.h"
 #include "board_io.h"
+#include "config_store.h"
 #include "event_log.h"
 #include "inputs.h"
 #include "telemetry.h"
+#include "web_config.h"
 
 static const char *const k_names[APP_NUM_CHANNELS] = APP_INPUT_KEYS;
 
@@ -27,13 +29,23 @@ static struct {
     char          json[384];
 } g;
 
-static net_config_t g_cfg = {
-    APP_DEFAULT_SERVER_IP, APP_DEFAULT_SERVER_PORT, APP_DEFAULT_NTP_IP,
-    APP_USE_DHCP != 0, { 0, 0, 0, 0 }, { 255, 255, 255, 0 }, { 0, 0, 0, 0 },
-    APP_DEFAULT_CLIENT_ID, APP_DEFAULT_TOKEN
-};
+static fam_config_t g_conf;      /* settings from flash (edited by the web page) */
+static net_config_t g_cfg;       /* view of g_conf for the network layer */
 
 const net_config_t *app_net_config(void) { return &g_cfg; }
+
+static void apply_config(void)
+{
+    memcpy(g_cfg.server_ip, g_conf.server_ip, 4);
+    g_cfg.server_port = g_conf.server_port;
+    memcpy(g_cfg.ntp_ip, g_conf.ntp_ip, 4);
+    g_cfg.use_dhcp = g_conf.use_dhcp != 0u;
+    memcpy(g_cfg.static_ip, g_conf.ip, 4);
+    memcpy(g_cfg.static_mask, g_conf.mask, 4);
+    memcpy(g_cfg.static_gw, g_conf.gw, 4);
+    g_cfg.client_id = g_conf.client_id;
+    g_cfg.token = g_conf.token;
+}
 
 static void snapshot(fam_event_t *e)
 {
@@ -163,10 +175,18 @@ static void poll_ui(uint32_t now)
             g.t_button = now | 1u;                    /* never 0 while pressed */
         } else if ((uint32_t)(now - g.t_button) >= APP_FACTORY_HOLD_MS) {
             bio_log("factory reset\r\n");
-            bio_factory_reset();
+            cfg_erase();
+            bio_reboot();
         }
     } else {
         g.t_button = 0;
+    }
+
+    {   /* settings saved on the web page: reboot once the reply has gone out */
+        uint32_t saved_at;
+        if (web_reboot_pending(&saved_at) && (uint32_t)(now - saved_at) >= APP_REBOOT_DELAY_MS) {
+            bio_reboot();
+        }
     }
 }
 
@@ -188,6 +208,13 @@ void app_init(void)
         memcpy(g.mac, fallback, sizeof fallback);
         bio_log("MAC EEPROM not found, using fallback\r\n");
     }
+    if (cfg_load(&g_conf, g.mac)) {
+        bio_log("settings loaded, building %s\r\n", g_conf.client_id);
+    } else {
+        bio_log("no settings in flash: factory defaults, web password %s\r\n", g_conf.admin_pass);
+    }
+    apply_config();
+    web_init(&g_conf, g.mac);
     g.t_input = g.t_v24 = g.t_led = g.t_net_ok = now;
     g.t_heartbeat = now;
     g.last_net = NET_DOWN;

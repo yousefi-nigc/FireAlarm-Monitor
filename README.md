@@ -31,6 +31,6 @@
 - [قالب پیام‌های برد و سرور](docs/04-message-format.md)
 - [فریمور برد — لایه کاربردی و راهنمای اتصال](firmware/README.md)
 - [راهنمای راه‌اندازی برد (Bring-up) و برگه ثبت نتایج](docs/05-board-bringup.md)
-- [برد واسط نمونه اولیه FAM-PROTO (برای Altium) و فهرست خرید](docs/06-prototype-carrier.md)
+- [برد واسط نمونه اولیه FAM-PROTO و فهرست خرید](docs/06-prototype-carrier.md) — [پروژه KiCad](hardware/proto/kicad/README.md)
 - [سرور و داشبورد نمایشی با شبیه‌ساز 100 ساختمان](server/README.md)
 - [پیشنهاد طرح پژوهشی — نسخه 0.1](docs/02-project-proposal.docx) (Word) — [نسخه PDF](docs/02-project-proposal.pdf)

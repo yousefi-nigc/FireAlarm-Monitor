@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "filename": "FAM-PROTO.kicad_pro",
+    "version": 1
+  },
+  "sheets": [
+    [
+      "73c89ead-a04a-58c0-b9e6-309a296fb1f3",
+      "Root"
+    ],
+    [
+      "15c72ffb-e298-5069-ace3-e313a89e05a7",
+      "Power"
+    ],
+    [
+      "7d05322c-9556-556d-a46a-18a237402af1",
+      "Inputs"
+    ],
+    [
+      "b814f759-71db-5823-bb61-e1c5f909bcee",
+      "Watchdog_UI"
+    ],
+    [
+      "d64150b8-70df-5a2f-ac01-cd79ef6dd787",
+      "Memory_MAC"
+    ],
+    [
+      "79d05079-e16e-52f8-a379-1cc40795cd3b",
+      "Ethernet"
+    ],
+    [
+      "8e2ddf96-dac9-59db-bdf3-8357f00f176c",
+      "Discovery"
+    ]
+  ]
+}

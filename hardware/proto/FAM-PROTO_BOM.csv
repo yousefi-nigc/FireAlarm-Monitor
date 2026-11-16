@@ -13,7 +13,7 @@ Sheet,Qty,Designators,Value,Part number,Footprint,Notes
 1 Power,2,C5 C6,22uF 10V X7R,,1206,
 1 Power,1,L1,33uH >=1A,,IND_5x5,
 1 Power,1,R1,56.2k 1%,,0603,
-1 Power,1,U6,AMS1117-3.3,AMS1117-3.3,SOT-223,
+1 Power,1,U6,AMS1117-3.3,AMS1117-3.3,SOT-223,tab = pin 2 (footprint SOT-223-3_TabPin2)
 1 Power,1,LED1,Green,,LED_0805,PWR
 1 Power,1,JP2,Jumper 2p,,PinHeader_1x2,OPEN by default: Discovery powered from its USB
 1 Power,1,U5,LMR16006XDDCR,LMR16006XDDCR,SOT-23-6,CHECK pinout in TI datasheet

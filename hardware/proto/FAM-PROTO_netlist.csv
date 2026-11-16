@@ -56,7 +56,6 @@ U5,6,SW,N_SW,1 Power
 U6,1,GND,GND,1 Power
 U6,2,VOUT,+3V3,1 Power
 U6,3,VIN,+5V,1 Power
-U6,4,TAB,+3V3,1 Power
 C111,1,1,IN1,2 Inputs
 C111,2,2,GND,2 Inputs
 C112,1,1,IN2,2 Inputs

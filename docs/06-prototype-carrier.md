@@ -1,4 +1,7 @@
-# برد واسط نمونه اولیه (FAM-PROTO) — برای رسم در Altium
+# برد واسط نمونه اولیه (FAM-PROTO)
+
+> **پروژه آماده KiCad:** [`hardware/proto/kicad/`](../hardware/proto/kicad/README.md) — شماتیک کامل، بررسی‌شده با ERC و
+> مقایسه Netlist؛ فقط PCB را بچینید. بخش «ساختار پروژه Altium» پایین‌تر برای کسی است که بخواهد در Altium رسم کند.
 
 | مورد | مقدار |
 |---|---|
@@ -185,7 +188,7 @@ Discovery چاپ شده است:
 ## 6. پس از رسم
 
 1. `Project → Validate PcbDoc/Project` (ERC) را اجرا کنید و خطاها را برطرف کنید.
-2. **تطبیق با فهرست مرجع:** تعداد نت‌ها باید **76** و تعداد پایه‌های متصل **292** باشد
+2. **تطبیق با فهرست مرجع:** تعداد نت‌ها باید **76** و تعداد پایه‌های متصل **290** باشد (+ پایه NC تراشه U4)
    (`Reports → Netlist Status` یا خروجی `Design → Netlist For Project → Protel` و مقایسه با
    [FAM-PROTO_nets.csv](../hardware/proto/FAM-PROTO_nets.csv)).
 3. `Design → Update PCB Document` و چیدمان طبق بخش 5.

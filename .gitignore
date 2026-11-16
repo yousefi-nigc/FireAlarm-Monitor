@@ -51,3 +51,8 @@ server/tls/*.srl
 
 # Office lock files
 ~$*
+
+# KiCad check outputs
+hardware/proto/kicad/erc.rpt
+hardware/proto/kicad/*.net
+hardware/proto/__pycache__/

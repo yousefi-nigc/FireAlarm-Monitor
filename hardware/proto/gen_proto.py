@@ -49,7 +49,7 @@ two("R2", "10k 1%", "", "0603", B, "N_FB", "GND")
 two("C5", "22uF 10V X7R", "", "1206", B, "+5V", "GND")
 two("C6", "22uF 10V X7R", "", "1206", B, "+5V", "GND")
 part("U6", "AMS1117-3.3", "AMS1117-3.3", "SOT-223", B,
-     {"1": ("GND", "GND"), "2": ("VOUT", "+3V3"), "3": ("VIN", "+5V"), "4": ("TAB", "+3V3")})
+     {"1": ("GND", "GND"), "2": ("VOUT", "+3V3"), "3": ("VIN", "+5V")}, "tab = pin 2 (footprint SOT-223-3_TabPin2)")
 two("C7", "10uF 10V", "", "0805", B, "+5V", "GND")
 part("C8", "22uF 10V Tantalum", "", "3528", B, {"+": ("+", "+3V3"), "-": ("-", "GND")}, "tantalum: LDO stability")
 two("C9", "100nF", "", "0603", B, "+3V3", "GND")

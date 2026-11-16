@@ -209,6 +209,8 @@ git checkout -- firmware/cubemx/Projects
    - Version: همان `APP_FW_VERSION`
    - Device profile: `FAM-GW`، نوع: Firmware
    - فایل `FAM-GW.bin` را بارگذاری کنید و Checksum algorithm را **CRC32** بگذارید.
+     (ThingsBoard مقدار CRC32 را Little-endian می‌فرستد؛ فریمور هر دو ترتیب را می‌پذیرد —
+     با `server/simulator/ota_test.py` آزموده شده.)
 4. اول به **یک دستگاه آزمایشی** نسبت دهید (Device → Firmware)، بعد به پروفایل FAM-GW برای همه.
 
 ## نکته Watchdog

@@ -21,7 +21,7 @@ typedef enum { OTA_IDLE = 0, OTA_DOWNLOADING, OTA_DONE, OTA_FAILED } ota_state_t
 static struct {
     ota_state_t st;
     char     version[16];
-    uint32_t size, crc_a, crc_b;          /* checksum in both byte orders */
+    uint32_t size, crc_a, crc_b;          /* checksum in both byte orders (ThingsBoard 3.9 sends it little-endian) */
     uint32_t req_id, chunk, nchunks;
     uint32_t t_req;
     uint8_t  retries;

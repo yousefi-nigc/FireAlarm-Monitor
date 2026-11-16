@@ -1119,6 +1119,25 @@
          "color": "#2196f3",
          "settings": {},
          "_hash": 0.679746648289962
+        },
+        {
+         "name": "current_fw_version",
+         "type": "timeseries",
+         "label": "نسخه فریمور",
+         "color": "#607d8b",
+         "settings": {},
+         "_hash": 0.4408695825664657
+        },
+        {
+         "name": "fw_state",
+         "type": "timeseries",
+         "label": "به‌روزرسانی",
+         "color": "#9c27b0",
+         "settings": {
+          "useCellStyleFunction": true,
+          "cellStyleFunction": "var c = {UPDATED:'#2e7d32', FAILED:'#d50000', DOWNLOADING:'#1565c0', DOWNLOADED:'#1565c0', VERIFIED:'#1565c0', UPDATING:'#ef6c00'}[value];\nreturn c ? {color: c, fontWeight: 'bold'} : {};"
+         },
+         "_hash": 0.014214245633738076
         }
        ]
       }

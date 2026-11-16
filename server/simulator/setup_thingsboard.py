@@ -30,6 +30,12 @@ def boolean(key, value, ktype="ATTRIBUTE"):
                           "value": {"defaultValue": value, "userValue": None, "dynamicValue": None}}}
 
 
+def string(key, value, op="EQUAL", ktype="TIME_SERIES"):
+    return {"key": {"type": ktype, "key": key}, "valueType": "STRING", "value": None,
+            "predicate": {"type": "STRING", "operation": op, "ignoreCase": False,
+                          "value": {"defaultValue": value, "userValue": None, "dynamicValue": None}}}
+
+
 def rule(*conds):
     return {"condition": {"condition": list(conds), "spec": {"type": "SIMPLE"}},
             "schedule": None, "alarmDetails": None, "dashboardId": None}
@@ -51,6 +57,8 @@ ALARMS = [
     alarm("ضعف باتری", "MINOR", numeric("battery_low", 1), numeric("battery_low", 0)),
     alarm("ولتاژ پایین تغذیه", "MINOR", numeric("v24", 22, "LESS"), numeric("v24", 23, "GREATER_OR_EQUAL")),
     alarm("باز شدن جعبه برد", "WARNING", numeric("tamper", 1), numeric("tamper", 0)),
+    alarm("به‌روزرسانی فریمور ناموفق", "WARNING", string("fw_state", "FAILED"),
+          string("fw_state", "FAILED", "NOT_EQUAL")),
 ]
 
 

@@ -16,7 +16,7 @@ import paho.mqtt.client as mqtt
 HERE = Path(__file__).resolve().parent
 HEARTBEAT_S = 30        # same as the real board
 TICK_S = 2
-FW_VERSION = "sim-0.1"
+FW_VERSION = "0.1.0"          # what the simulated boards report as current firmware
 
 # Random event probabilities per building per tick (at --speed 1)
 P_START = {"fault": 1/40000, "ac_fail": 1/30000, "battery_low": 1/60000, "tamper": 1/90000,
@@ -96,6 +96,9 @@ class Sim:
             self.pub("v1/gateway/connect", {"device": b.code, "type": "FAM-GW"})
         time.sleep(1)
         self.pub("v1/gateway/attributes", {b.code: b.attrs for b in self.b.values()})
+        ts = int(time.time() * 1000)
+        self.pub("v1/gateway/telemetry", {b.code: [{"ts": ts, "values": {
+            "current_fw_title": "FAM-GW", "current_fw_version": FW_VERSION}}] for b in self.b.values()})
         log(f"announced {len(self.b)} buildings")
 
     def set(self, b, key, value):

@@ -22,11 +22,23 @@
 #define EEPROM_ADDR            (0x50u << 1)
 #define EEPROM_EUI48_OFFSET    0xFAu
 
+/* STM32F4DISCOVERY: PA9 (USART1 TX, the debug port of the design) is also the
+ * board's USB OTG VBUS line; its capacitor and LED distort the signal so the
+ * log arrives garbled. With BIO_LOG_MIRROR_USART3 = 1 every log line is also
+ * sent on USART3 TX = PD8 (115200 8N1), which is free on the Discovery.
+ * Set it to 0 once USART3 is used on the expansion connector (RS485 / 4G). */
+#ifndef BIO_LOG_MIRROR_USART3
+#define BIO_LOG_MIRROR_USART3  1
+#endif
+
 extern ADC_HandleTypeDef  hadc1;
 extern I2C_HandleTypeDef  hi2c1;
 extern IWDG_HandleTypeDef hiwdg;
 extern RTC_HandleTypeDef  hrtc;
 extern UART_HandleTypeDef huart1;
+#if BIO_LOG_MIRROR_USART3
+extern UART_HandleTypeDef huart3;
+#endif
 
 static volatile uint32_t s_alive_ms;
 static const char *s_boot_reason;
@@ -231,5 +243,8 @@ void bio_log(const char *fmt, ...)
             n = (int)sizeof buf - 1;
         }
         HAL_UART_Transmit(&huart1, (uint8_t *)buf, (uint16_t)n, 50);
+#if BIO_LOG_MIRROR_USART3
+        HAL_UART_Transmit(&huart3, (uint8_t *)buf, (uint16_t)n, 50);
+#endif
     }
 }

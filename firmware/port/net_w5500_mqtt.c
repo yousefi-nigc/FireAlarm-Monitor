@@ -154,6 +154,32 @@ static void sntp_poll(void)
 
 /* ---------------------------------------------------------- public API */
 
+/* STM32F4DISCOVERY: the on-board accelerometer shares SPI1 (PA5-PA7) and is
+ * selected by PE3 (low = SPI). Keep it deselected so it can never answer in
+ * place of the W5500. PE3 is not used on the FAM-GW board. */
+static void disco_accel_off(void)
+{
+    GPIO_InitTypeDef g = {0};
+
+    __HAL_RCC_GPIOE_CLK_ENABLE();
+    HAL_GPIO_WritePin(GPIOE, GPIO_PIN_3, GPIO_PIN_SET);
+    g.Pin = GPIO_PIN_3;
+    g.Mode = GPIO_MODE_OUTPUT_PP;
+    g.Pull = GPIO_NOPULL;
+    g.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(GPIOE, &g);
+}
+
+/* Read the version register with SPI1 at the given prescaler (APB2 84 MHz:
+ * /4 = 21 MHz, /32 = 2.6 MHz). HAL re-enables SPI1 on the next transfer. */
+static uint8_t version_at(uint32_t prescaler)
+{
+    __HAL_SPI_DISABLE(&hspi1);
+    MODIFY_REG(hspi1.Instance->CR1, SPI_CR1_BR, prescaler);
+    hspi1.Init.BaudRatePrescaler = prescaler;
+    return getVERSIONR();
+}
+
 /* Reset and set up the W5500. Returns false (and touches nothing else) if
  * the chip does not answer: without it the SPI lines float, the library
  * reads garbage ("link up") and then waits forever for socket states, so
@@ -162,8 +188,9 @@ static bool hw_init(void)
 {
     const net_config_t *cfg = s_cfg;
     uint8_t sizes[8] = { 2, 2, 2, 2, 2, 2, 2, 2 };   /* 2 KB per socket */
-    uint8_t ver;
+    uint8_t ver, ver_slow;
 
+    disco_accel_off();
     HAL_GPIO_WritePin(W5500_RST_GPIO_Port, W5500_RST_Pin, GPIO_PIN_RESET);
     HAL_Delay(2);
     HAL_GPIO_WritePin(W5500_RST_GPIO_Port, W5500_RST_Pin, GPIO_PIN_SET);
@@ -173,18 +200,23 @@ static bool hw_init(void)
     reg_wizchip_spi_cbfunc(spi_rb, spi_wb);
     reg_wizchip_spiburst_cbfunc(spi_rbuf, spi_wbuf);
 
-    ver = getVERSIONR();
+    ver = version_at(SPI_BAUDRATEPRESCALER_4);           /* normal: 21 MHz */
     if (ver != W5500_VERSION) {
-        if (!s_hw_reported) {
-            bio_log("W5500 not found (VERSIONR = 0x%02X, expect 0x04): check wiring and 3.3 V; retrying every 5 s\r\n", ver);
-            s_hw_reported = true;
+        /* long jumper wires (prototype on the Discovery) may not carry 21 MHz */
+        ver_slow = version_at(SPI_BAUDRATEPRESCALER_32);  /* 2.6 MHz */
+        if (ver_slow != W5500_VERSION) {
+            (void)version_at(SPI_BAUDRATEPRESCALER_4);
+            if (!s_hw_reported) {
+                bio_log("W5500 not found (VERSIONR = 0x%02X at 21 MHz, 0x%02X at 2.6 MHz, expect 0x04): "
+                        "check wiring and 3.3 V; retrying every 5 s\r\n", ver, ver_slow);
+                s_hw_reported = true;
+            }
+            return false;
         }
-        return false;
+        bio_log("W5500 answers only at 2.6 MHz SPI (0x%02X at 21 MHz): long or loose wires? using 2.6 MHz\r\n", ver);
     }
-    if (s_hw_reported) {
-        bio_log("W5500 found\r\n");
-        s_hw_reported = false;
-    }
+    bio_log("W5500 found (SPI %s MHz)\r\n", hspi1.Init.BaudRatePrescaler == SPI_BAUDRATEPRESCALER_4 ? "21" : "2.6");
+    s_hw_reported = false;
     wizchip_init(sizes, sizes);
 
     /* short TCP timeouts: 200 ms x 3 retries, so a dead server fails fast */

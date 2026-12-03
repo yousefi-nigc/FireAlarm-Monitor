@@ -7,7 +7,27 @@ ThingsBoard (نسخه Community) روی کامپیوتر خودتان با Docke
 > داده‌های `simulator/buildings.csv` **ساختگی** هستند (نام و مختصات تقریبی بر اساس شهرستان‌ها).
 > بعد از بازدیدها، این فایل با داده‌های واقعی فرم بازدید جایگزین می‌شود.
 
-## راه‌اندازی (یک بار)
+## راه‌اندازی بدون Docker (ویندوز) — پیشنهادی
+
+اسکریپت `windows/install-server.ps1` همه‌چیز را نصب می‌کند: Java 17، Python، PostgreSQL 16، ThingsBoard 3.9.1 به‌صورت
+سرویس ویندوز، قانون‌های Firewall (پورت 8080 و 1883 فقط از شبکه محلی)، پروفایل FAM-GW و قواعد هشدار، داشبورد،
+و دستگاه **TEH-LAB** برای برد آزمایشی؛ در پایان IP لپ‌تاپ و Access Token را برای صفحه وب برد چاپ می‌کند.
+آنچه نصب است را دوباره نصب نمی‌کند، پس می‌شود چند بار اجرا کرد.
+
+PowerShell را **Run as administrator** باز کنید و:
+
+```
+cd G:\FireAlarm-Monitor
+powershell -ExecutionPolicy Bypass -File server\windows\install-server.ps1
+```
+
+- اگر دانلود یکی از فایل‌ها مسدود بود، اسکریپت نام و آدرس آن را می‌گوید؛ فایل را از راه دیگری بگیرید، در
+  `server\windows\downloads\` با همان نام بگذارید و اسکریپت را دوباره اجرا کنید.
+- رمز PostgreSQL تصادفی ساخته و در `C:\ProgramData\FireAlarm-Monitor\` (فقط مدیر) نگه داشته می‌شود.
+- نام دستگاه دیگر: `-Device TEH-LAB2`. از TEH-001 تا TEH-100 استفاده نکنید (مال شبیه‌ساز است).
+- آزموده روی Windows Server 2022 (1405/09): پیام `fire=1` از TEH-LAB هشدار CRITICAL ساخت و `fire=0` آن را پاک کرد.
+
+## راه‌اندازی با Docker (یک بار)
 
 پیش‌نیاز: Docker Desktop در حال اجرا، و Python 3 با بسته‌های `paho-mqtt` و `requests`:
 

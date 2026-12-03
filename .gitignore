@@ -35,6 +35,7 @@ desktop.ini
 # Server / simulator secrets
 .gateway_token
 __pycache__/
+server/windows/downloads/
 
 # Keil build output of the generated project
 firmware/cubemx/Projects/MDK-ARM/FAM-GW/

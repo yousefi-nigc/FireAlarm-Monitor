@@ -5,7 +5,10 @@ Creates (or updates):
   * gateway device "FAM-Simulator" used by simulator.py
   * dashboard from dashboard.json (if the file exists)
 
-Usage:  python setup_thingsboard.py [--url http://localhost:8080]
+  * with --device CODE: a device for a real board (e.g. TEH-001), and prints
+    the access token to enter on the board's web page
+
+Usage:  python setup_thingsboard.py [--url http://localhost:8080] [--device TEH-001]
 Login defaults to the ThingsBoard demo tenant; override with TB_USER / TB_PASS env vars.
 """
 import argparse, json, os, sys, time, uuid
@@ -101,6 +104,8 @@ class TB:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://localhost:8080")
+    ap.add_argument("--device", action="append", default=[], metavar="CODE",
+                    help="also create a device for a real board (e.g. TEH-001) and print its token")
     a = ap.parse_args()
     tb = TB(a.url)
     print("1/4 Logging in ...")
@@ -116,7 +121,7 @@ def main():
                            "transportConfiguration": {"type": "DEFAULT"},
                            "provisionConfiguration": {"type": "DISABLED", "provisionDeviceSecret": None},
                            "alarms": ALARMS}
-    tb.post("/api/deviceProfile", prof)
+    prof = tb.post("/api/deviceProfile", prof)
 
     print(f"3/4 Gateway device {GATEWAY} ...")
     gw = tb.find("/api/tenant/devices", GATEWAY)
@@ -139,6 +144,18 @@ def main():
         print(f"     {a.url}/dashboards/{d['id']['id']}")
     else:
         print("4/4 dashboard.json not found - skipped")
+
+    for code in a.device:
+        dev = tb.find("/api/tenant/devices", code)
+        if not dev:
+            dev = tb.post("/api/device", {"name": code, "type": PROFILE, "deviceProfileId": prof["id"],
+                                          "label": "Real FAM-GW board"})
+            # placeholder building data so the board shows in the table and on the map
+            tb.post(f"/api/plugins/telemetry/DEVICE/{dev['id']['id']}/attributes/SERVER_SCOPE",
+                    {"name_fa": f"ساختمان آزمایشی {code}", "county": "تهران",
+                     "latitude": 35.7000, "longitude": 51.4000, "panel_brand": "-", "zones": 0})
+        cred = tb.get(f"/api/device/{dev['id']['id']}/credentials")
+        print(f"Device {code}: access token = {cred['credentialsId']}")
     print("Done.")
 
 

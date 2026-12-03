@@ -1,0 +1,225 @@
+<#
+  FireAlarm-Monitor: install the ThingsBoard server directly on Windows
+  (no Docker), the same way it was tested on a Windows Server 2022 VM.
+
+  Installs (skips what is already there):
+    Java 17 (Eclipse Temurin), Python 3.12, VC++ runtime, PostgreSQL 16,
+    ThingsBoard CE 3.9.1 as a Windows service, firewall rules for the LAN,
+    then the FAM-GW profile, alarm rules, dashboard and device TEH-LAB.
+
+  Run in PowerShell AS ADMINISTRATOR, from the project folder:
+    powershell -ExecutionPolicy Bypass -File server\windows\install-server.ps1
+
+  If a download is blocked, download the file another way, save it in
+  server\windows\downloads\ under the name the script prints, and run again.
+#>
+param(
+    # Test board on the bench. Not TEH-001..TEH-100: those belong to the simulator.
+    [string]$Device = 'TEH-LAB',
+    [string]$Downloads = (Join-Path $PSScriptRoot 'downloads')
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$TbVersion  = '3.9.1'
+$TbDir      = 'C:\Program Files (x86)\thingsboard'
+$PgDir      = 'C:\Program Files\PostgreSQL\16'
+$SecretDir  = 'C:\ProgramData\FireAlarm-Monitor'
+$PgPassFile = Join-Path $SecretDir 'postgres_password.txt'
+$Project    = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+
+$Files = @{
+    jdk      = @{ Name = 'OpenJDK17-jdk-x64.msi';               Url = 'https://api.adoptium.net/v3/installer/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse' }
+    python   = @{ Name = 'python-3.12.10-amd64.exe';            Url = 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' }
+    vcredist = @{ Name = 'vc_redist.x64.exe';                   Url = 'https://aka.ms/vs/17/release/vc_redist.x64.exe' }
+    pg       = @{ Name = 'postgresql-16.11-1-windows-x64.exe';  Url = 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64.exe' }
+    tb       = @{ Name = "thingsboard-windows-$TbVersion.zip";  Url = "https://github.com/thingsboard/thingsboard/releases/download/v$TbVersion/thingsboard-windows-$TbVersion.zip" }
+}
+
+function Write-Step([string]$n, [string]$text) { Write-Host "`n[$n] $text" -ForegroundColor Cyan }
+function Write-Ok([string]$text) { Write-Host "    $text" -ForegroundColor Green }
+
+function Update-SessionPath {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+                [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+
+function Get-Installer([string]$key, [switch]$Signed) {
+    $f = $Files[$key]
+    $path = Join-Path $Downloads $f.Name
+    if (-not (Test-Path $path)) {
+        Write-Host "    downloading $($f.Name) ..."
+        try {
+            Invoke-WebRequest $f.Url -OutFile "$path.part" -UseBasicParsing
+            Move-Item "$path.part" $path -Force
+        } catch {
+            Remove-Item "$path.part" -ErrorAction SilentlyContinue
+            throw "Download failed: $($f.Url)`n  Download it another way, save it as:`n  $path`n  and run this script again."
+        }
+    } else {
+        Write-Host "    using $path"
+    }
+    if ($Signed) {
+        $sig = Get-AuthenticodeSignature $path
+        if ($sig.Status -ne 'Valid') { throw "$($f.Name): digital signature is not valid ($($sig.Status)). Delete it and download again." }
+    }
+    return $path
+}
+
+# Run a console program whose stderr output is normal (java, pip, psql):
+# in Windows PowerShell 5.1 stderr would otherwise stop the script.
+function Invoke-Native([scriptblock]$Block) {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $Block 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = $old }
+}
+
+function Invoke-Installer([string]$file, [string]$arguments, [int[]]$okCodes = @(0)) {
+    $p = Start-Process $file -ArgumentList $arguments -Wait -PassThru
+    if ($okCodes -notcontains $p.ExitCode) { throw "$([IO.Path]::GetFileName($file)) failed with exit code $($p.ExitCode)" }
+}
+
+# ---------------------------------------------------------------- checks
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $admin) { throw 'Run PowerShell as Administrator (right-click > Run as administrator).' }
+New-Item -ItemType Directory -Force $Downloads | Out-Null
+Update-SessionPath
+
+# ---------------------------------------------------------------- 1 Java 17
+Write-Step '1/8' 'Java 17'
+$javaOk = $false
+if (Get-Command java -ErrorAction SilentlyContinue) {
+    $javaOk = ((Invoke-Native { java -fullversion }) -join ' ') -match '"17\.'
+}
+if ($javaOk) { Write-Ok 'already installed' } else {
+    $msi = Get-Installer 'jdk' -Signed
+    Invoke-Installer 'msiexec.exe' "/i `"$msi`" ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJavaHome /qn /norestart"
+    Update-SessionPath
+    Write-Ok 'installed'
+}
+
+# ---------------------------------------------------------------- 2 Python
+Write-Step '2/8' 'Python 3'
+if (Get-Command python -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch 'WindowsApps' }) {
+    Write-Ok 'already installed'
+} else {
+    $exe = Get-Installer 'python' -Signed
+    Invoke-Installer $exe '/quiet InstallAllUsers=1 PrependPath=1 Include_test=0'
+    Update-SessionPath
+    Write-Ok 'installed'
+}
+
+# ---------------------------------------------------------------- 3 PostgreSQL
+Write-Step '3/8' 'PostgreSQL 16'
+if (Get-Service 'postgresql-x64-16' -ErrorAction SilentlyContinue) {
+    if (-not (Test-Path $PgPassFile)) {
+        throw "PostgreSQL 16 is already installed but its password is unknown to this script.`n  Write the postgres password into $PgPassFile and run again."
+    }
+    Write-Ok 'already installed'
+} else {
+    $vc = Get-Installer 'vcredist' -Signed
+    Invoke-Installer $vc '/install /quiet /norestart' @(0, 1638, 3010)   # 1638: newer already installed
+    New-Item -ItemType Directory -Force $SecretDir | Out-Null
+    & icacls $SecretDir /inheritance:r /grant:r 'Administrators:(OI)(CI)F' 'SYSTEM:(OI)(CI)F' | Out-Null
+    $chars = [char[]]'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    $bytes = New-Object byte[] 20; $rng.GetBytes($bytes)
+    $pw = -join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] })
+    Set-Content $PgPassFile $pw -Encoding ascii -NoNewline
+    $pgExe = Get-Installer 'pg' -Signed
+    Invoke-Installer $pgExe ("--mode unattended --unattendedmodeui none --install_runtimes 0 --superpassword $pw " +
+        "--serverport 5432 --disable-components stackbuilder,pgAdmin --prefix `"$PgDir`" --datadir `"$PgDir\data`"")
+    Write-Ok "installed (password saved in $PgPassFile, readable by administrators only)"
+}
+$pw = (Get-Content $PgPassFile -Raw).Trim()
+$env:PGPASSWORD = $pw
+$psql = "$PgDir\bin\psql.exe"
+$exists = (Invoke-Native { & $psql -U postgres -h localhost -tAc "SELECT 1 FROM pg_database WHERE datname='thingsboard'" }) -join ''
+if ($exists.Trim() -ne '1') {
+    $r = Invoke-Native { & $psql -U postgres -h localhost -c 'CREATE DATABASE thingsboard;' }
+    if ($LASTEXITCODE -ne 0) { throw "Could not create the database: $r" }
+    Write-Ok 'database "thingsboard" created'
+}
+Remove-Item Env:PGPASSWORD
+
+# ---------------------------------------------------------------- 4 ThingsBoard
+Write-Step '4/8' "ThingsBoard $TbVersion"
+if (Get-Service 'thingsboard' -ErrorAction SilentlyContinue) {
+    Write-Ok 'already installed'
+} else {
+    $zip = Get-Installer 'tb'
+    $tmp = Join-Path $env:TEMP 'fam-tb'
+    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp)
+    Move-Item (Join-Path $tmp 'thingsboard') $TbDir
+    Remove-Item $tmp -Recurse -Force
+
+    $yml = Join-Path $TbDir 'conf\thingsboard.yml'
+    $t = [IO.File]::ReadAllText($yml)
+    $t = $t.Replace('${SPRING_DATASOURCE_PASSWORD:postgres}', '${SPRING_DATASOURCE_PASSWORD:' + $pw + '}')
+    $t = $t.Replace('${DEFAULT_INACTIVITY_TIMEOUT:600}', '${DEFAULT_INACTIVITY_TIMEOUT:120}')      # 4 missed heartbeats
+    $t = $t.Replace('${DEFAULT_STATE_CHECK_INTERVAL:60}', '${DEFAULT_STATE_CHECK_INTERVAL:10}')
+    [IO.File]::WriteAllText($yml, $t, (New-Object Text.UTF8Encoding $false))
+    & icacls $yml /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
+
+    Write-Host '    creating the database tables (a few minutes) ...'
+    $log = Join-Path $SecretDir 'tb-install.log'
+    $p = Start-Process 'cmd.exe' -ArgumentList "/c `"`"$TbDir\install.bat`" --loadDemo > `"$log`" 2>&1`"" `
+        -WorkingDirectory $TbDir -Wait -PassThru -WindowStyle Hidden
+    if ($p.ExitCode -ne 0 -or -not (Select-String $log -Pattern 'installed successfully' -Quiet)) {
+        throw "ThingsBoard installation failed; see $log"
+    }
+    Write-Ok 'installed as a Windows service'
+}
+
+# ---------------------------------------------------------------- 5 firewall
+Write-Step '5/8' 'Firewall: web 8080 and MQTT 1883 from the local network only'
+foreach ($r in @(@{Name='FAM ThingsBoard web 8080'; Port=8080}, @{Name='FAM ThingsBoard MQTT 1883'; Port=1883})) {
+    if (-not (Get-NetFirewallRule -DisplayName $r.Name -ErrorAction SilentlyContinue)) {
+        New-NetFirewallRule -DisplayName $r.Name -Direction Inbound -Protocol TCP -LocalPort $r.Port `
+            -RemoteAddress LocalSubnet -Action Allow -Profile Any | Out-Null
+    }
+}
+Write-Ok 'rules in place'
+
+# ---------------------------------------------------------------- 6 start
+Write-Step '6/8' 'Starting ThingsBoard (first start takes 1-3 minutes)'
+Start-Service thingsboard
+$t0 = Get-Date; $up = $false
+while (-not $up -and ((Get-Date) - $t0).TotalSeconds -lt 600) {
+    Start-Sleep 10
+    try { Invoke-WebRequest 'http://localhost:8080/login' -UseBasicParsing -TimeoutSec 5 | Out-Null; $up = $true } catch { }
+}
+if (-not $up) { throw "ThingsBoard did not answer on port 8080 within 10 minutes; see $TbDir\logs" }
+Write-Ok 'running on http://localhost:8080'
+
+# ---------------------------------------------------------------- 7 profile, dashboard, device
+Write-Step '7/8' "Alarm rules, dashboard and device $Device"
+$r = Invoke-Native { python -m pip install --quiet --disable-pip-version-check paho-mqtt==2.1.0 requests }
+if ($LASTEXITCODE -ne 0) { throw "pip install failed (internet access to pypi.org needed):`n$($r -join "`n")" }
+$setup = Join-Path $Project 'server\simulator\setup_thingsboard.py'
+$out = Invoke-Native { python -X utf8 $setup --device $Device }
+$out | ForEach-Object { Write-Host "    $_" }
+if ($LASTEXITCODE -ne 0) { throw 'setup_thingsboard.py failed' }
+$m = [regex]::Match(($out -join "`n"), "Device $Device`: access token = (\S+)")
+$token = if ($m.Success) { $m.Groups[1].Value } else { '(see the output above)' }
+
+# ---------------------------------------------------------------- 8 summary
+Write-Step '8/8' 'Done'
+$ips = Get-NetIPAddress -AddressFamily IPv4 |
+    Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and $_.PrefixOrigin -ne 'WellKnown' } |
+    Select-Object -ExpandProperty IPAddress
+Write-Host ''
+Write-Host '  Dashboard (on this laptop):  http://localhost:8080'
+Write-Host '  Login:                       tenant@thingsboard.org  /  tenant   (demo account: change it later)'
+Write-Host "  This laptop's IP address(es): $($ips -join ', ')"
+Write-Host ''
+Write-Host "  On the board's web page (http://<board IP>, user admin) enter:" -ForegroundColor Yellow
+Write-Host "    Building code : $Device"
+Write-Host "    Server IP     : the laptop IP above that starts like the board's (e.g. 192.168.1.x)"
+Write-Host '    Server port   : 1883,  TLS: off'
+Write-Host "    Access Token  : $token"

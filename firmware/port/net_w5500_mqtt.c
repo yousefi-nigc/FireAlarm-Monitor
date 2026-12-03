@@ -48,7 +48,8 @@ static uint32_t      s_t_hw;
 static wiz_NetInfo   s_info;
 static net_state_t   s_state = NET_DOWN;
 static bool          s_link, s_ip_ok;
-static uint32_t      s_t_link, s_t_retry, s_t_sntp, s_t_dhcp_sec;
+static uint32_t      s_t_link, s_t_retry, s_t_sntp;
+static uint16_t      s_dhcp_ms;          /* 1 ms tick -> DHCP 1 s tick */
 static bool          s_time_ok;
 static uint8_t       s_dhcp_buf[548];
 static Network       s_net;
@@ -170,14 +171,101 @@ static void disco_accel_off(void)
     HAL_GPIO_Init(GPIOE, &g);
 }
 
-/* Read the version register with SPI1 at the given prescaler (APB2 84 MHz:
- * /4 = 21 MHz, /32 = 2.6 MHz). HAL re-enables SPI1 on the next transfer. */
-static uint8_t version_at(uint32_t prescaler)
+/* SPI1 clock choices (APB2 = 84 MHz), fastest first. */
+static const struct { uint32_t prescaler; const char *mhz; } k_spi_speeds[] = {
+    { SPI_BAUDRATEPRESCALER_4,  "21"   },
+    { SPI_BAUDRATEPRESCALER_8,  "10.5" },
+    { SPI_BAUDRATEPRESCALER_16, "5.25" },
+    { SPI_BAUDRATEPRESCALER_32, "2.6"  },
+};
+#define SPI_SPEEDS   (sizeof k_spi_speeds / sizeof k_spi_speeds[0])
+#define SPI_TEST_LEN 64u
+#define SPI_TEST_SOCK 7u       /* unused socket: its TX buffer is scratch memory */
+
+static const char *s_spi_mhz = "21";
+
+static void spi_set(uint32_t prescaler)
 {
-    __HAL_SPI_DISABLE(&hspi1);
+    __HAL_SPI_DISABLE(&hspi1);                 /* HAL re-enables it on the next transfer */
     MODIFY_REG(hspi1.Instance->CR1, SPI_CR1_BR, prescaler);
     hspi1.Init.BaudRatePrescaler = prescaler;
-    return getVERSIONR();
+}
+
+/* true if the chip answers AND 2 KB of patterns written into the TX buffer
+ * of the unused socket 7 read back unchanged. A wrong version byte or a
+ * corrupted write is what makes the library wait forever later. */
+static bool spi_test(uint32_t prescaler, uint8_t *ver)
+{
+    static uint8_t w[SPI_TEST_LEN], r[SPI_TEST_LEN];
+    uint32_t k, i, addr;
+
+    spi_set(prescaler);
+    *ver = getVERSIONR();
+    if (*ver != W5500_VERSION) {
+        return false;
+    }
+    for (k = 0; k < 2048u / SPI_TEST_LEN; k++) {
+        for (i = 0; i < SPI_TEST_LEN; i++) {
+            w[i] = (uint8_t)((i * 37u + k * 101u) ^ ((k & 1u) ? 0xA5u : 0x5Au));
+        }
+        addr = ((k * SPI_TEST_LEN) << 8) + ((uint32_t)WIZCHIP_TXBUF_BLOCK(SPI_TEST_SOCK) << 3);
+        WIZCHIP_WRITE_BUF(addr, w, SPI_TEST_LEN);
+        memset(r, 0, sizeof r);
+        WIZCHIP_READ_BUF(addr, r, SPI_TEST_LEN);
+        if (memcmp(w, r, SPI_TEST_LEN) != 0 || getVERSIONR() != W5500_VERSION) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Pick the SPI speed: the fastest that passes the test, then one step slower
+ * for margin (a speed that only just passes fails now and then over jumper
+ * wires). Returns false if no speed works. */
+static bool spi_choose(uint8_t *ver_fast, uint8_t *ver_slow)
+{
+    unsigned i, pick = SPI_SPEEDS;
+    uint8_t v = 0;
+
+    *ver_fast = *ver_slow = 0;
+    for (i = 0; i < SPI_SPEEDS; i++) {
+        bool ok = spi_test(k_spi_speeds[i].prescaler, &v);
+        if (i == 0u) *ver_fast = v;
+        if (i == SPI_SPEEDS - 1u) *ver_slow = v;
+        if (ok) {
+            pick = i;
+            break;
+        }
+    }
+    if (pick == SPI_SPEEDS) {
+        spi_set(k_spi_speeds[0].prescaler);
+        return false;
+    }
+    if (pick + 1u < SPI_SPEEDS && spi_test(k_spi_speeds[pick + 1u].prescaler, &v)) {
+        pick++;                                /* margin */
+    }
+    spi_set(k_spi_speeds[pick].prescaler);
+    s_spi_mhz = k_spi_speeds[pick].mhz;
+    return true;
+}
+
+/* DHCP callbacks. The library defaults for "address changed" and "address
+ * conflict" do a software reset of the W5500, which also wipes our socket
+ * buffer sizes and TCP timeouts; ours only set or log the address. */
+extern void default_ip_assign(void);           /* dhcp.c: SIPR, SUBR, GAR from the lease */
+
+static void on_dhcp_assign(void)
+{
+    default_ip_assign();
+}
+
+static void on_dhcp_conflict(void)
+{
+    uint8_t ip[4];
+
+    getIPfromDHCP(ip);
+    bio_log("DHCP: address %u.%u.%u.%u is already used by another device; asking again\r\n",
+            ip[0], ip[1], ip[2], ip[3]);
 }
 
 /* Reset and set up the W5500. Returns false (and touches nothing else) if
@@ -200,22 +288,15 @@ static bool hw_init(void)
     reg_wizchip_spi_cbfunc(spi_rb, spi_wb);
     reg_wizchip_spiburst_cbfunc(spi_rbuf, spi_wbuf);
 
-    ver = version_at(SPI_BAUDRATEPRESCALER_4);           /* normal: 21 MHz */
-    if (ver != W5500_VERSION) {
-        /* long jumper wires (prototype on the Discovery) may not carry 21 MHz */
-        ver_slow = version_at(SPI_BAUDRATEPRESCALER_32);  /* 2.6 MHz */
-        if (ver_slow != W5500_VERSION) {
-            (void)version_at(SPI_BAUDRATEPRESCALER_4);
-            if (!s_hw_reported) {
-                bio_log("W5500 not found (VERSIONR = 0x%02X at 21 MHz, 0x%02X at 2.6 MHz, expect 0x04): "
-                        "check wiring and 3.3 V; retrying every 5 s\r\n", ver, ver_slow);
-                s_hw_reported = true;
-            }
-            return false;
+    if (!spi_choose(&ver, &ver_slow)) {
+        if (!s_hw_reported) {
+            bio_log("W5500 not found (VERSIONR = 0x%02X at 21 MHz, 0x%02X at 2.6 MHz, expect 0x04): "
+                    "check wiring and 3.3 V; retrying every 5 s\r\n", ver, ver_slow);
+            s_hw_reported = true;
         }
-        bio_log("W5500 answers only at 2.6 MHz SPI (0x%02X at 21 MHz): long or loose wires? using 2.6 MHz\r\n", ver);
+        return false;
     }
-    bio_log("W5500 found (SPI %s MHz)\r\n", hspi1.Init.BaudRatePrescaler == SPI_BAUDRATEPRESCALER_4 ? "21" : "2.6");
+    bio_log("W5500 found (SPI %s MHz)\r\n", s_spi_mhz);
     s_hw_reported = false;
     wizchip_init(sizes, sizes);
 
@@ -232,6 +313,7 @@ static bool hw_init(void)
         s_info.dhcp = NETINFO_DHCP;
         wizchip_setnetinfo(&s_info);
         DHCP_init(SOCK_DHCP, s_dhcp_buf);
+        reg_dhcp_cbfunc(on_dhcp_assign, on_dhcp_assign, on_dhcp_conflict);
     } else {
         s_info.dhcp = NETINFO_STATIC;
         memcpy(s_info.ip, cfg->static_ip, 4);
@@ -296,13 +378,17 @@ void net_poll(void)
 
     diag_stage(DIAG_NET_DHCP);
     if (s_cfg->use_dhcp) {
-        if ((uint32_t)(now - s_t_dhcp_sec) >= 1000u) {
-            s_t_dhcp_sec = now;
-            DHCP_time_handler();
-        }
+        /* DHCP's 1 s clock runs from the 1 ms interrupt (net_tick_1ms):
+           the library busy-waits on it after an address conflict. */
         switch (DHCP_run()) {
-        case DHCP_IP_ASSIGN:
         case DHCP_IP_CHANGED:
+            getIPfromDHCP(s_info.ip);
+            bio_log("DHCP address changed to %u.%u.%u.%u\r\n", s_info.ip[0], s_info.ip[1],
+                    s_info.ip[2], s_info.ip[3]);
+            mqtt_close();                    /* reconnect from the new address */
+            s_ip_ok = true;
+            break;
+        case DHCP_IP_ASSIGN:
         case DHCP_IP_LEASED:
             if (!s_ip_ok) {
                 getIPfromDHCP(s_info.ip);
@@ -400,4 +486,11 @@ void net_get_ip(uint8_t ip[4]) { getSIPR(ip); }
 uint8_t net_hw_version(void) { return getVERSIONR(); }
 bool    net_hw_link(void)    { return wizphy_getphylink() == PHY_LINK_ON; }
 
-void net_tick_1ms(void) { MilliTimer_Handler(); }
+void net_tick_1ms(void)
+{
+    MilliTimer_Handler();
+    if (++s_dhcp_ms >= 1000u) {
+        s_dhcp_ms = 0;
+        DHCP_time_handler();                 /* WIZnet: call every 1 s from a timer */
+    }
+}

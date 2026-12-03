@@ -37,7 +37,14 @@
 
 extern SPI_HandleTypeDef hspi1;
 
+#define W5500_VERSION        0x04u
+#define HW_RETRY_MS          5000u
+
 static const net_config_t *s_cfg;
+static uint8_t       s_mac[6];
+static bool          s_hw_ok;           /* W5500 answered with the right version */
+static bool          s_hw_reported;     /* "not found" logged once, not every retry */
+static uint32_t      s_t_hw;
 static wiz_NetInfo   s_info;
 static net_state_t   s_state = NET_DOWN;
 static bool          s_link, s_ip_ok;
@@ -147,11 +154,16 @@ static void sntp_poll(void)
 
 /* ---------------------------------------------------------- public API */
 
-void net_init(const net_config_t *cfg, const uint8_t mac[6])
+/* Reset and set up the W5500. Returns false (and touches nothing else) if
+ * the chip does not answer: without it the SPI lines float, the library
+ * reads garbage ("link up") and then waits forever for socket states, so
+ * the main loop would hang and the watchdog would reset the board. */
+static bool hw_init(void)
 {
+    const net_config_t *cfg = s_cfg;
     uint8_t sizes[8] = { 2, 2, 2, 2, 2, 2, 2, 2 };   /* 2 KB per socket */
+    uint8_t ver;
 
-    s_cfg = cfg;
     HAL_GPIO_WritePin(W5500_RST_GPIO_Port, W5500_RST_Pin, GPIO_PIN_RESET);
     HAL_Delay(2);
     HAL_GPIO_WritePin(W5500_RST_GPIO_Port, W5500_RST_Pin, GPIO_PIN_SET);
@@ -160,6 +172,19 @@ void net_init(const net_config_t *cfg, const uint8_t mac[6])
     reg_wizchip_cs_cbfunc(cs_sel, cs_desel);
     reg_wizchip_spi_cbfunc(spi_rb, spi_wb);
     reg_wizchip_spiburst_cbfunc(spi_rbuf, spi_wbuf);
+
+    ver = getVERSIONR();
+    if (ver != W5500_VERSION) {
+        if (!s_hw_reported) {
+            bio_log("W5500 not found (VERSIONR = 0x%02X, expect 0x04): check wiring and 3.3 V; retrying every 5 s\r\n", ver);
+            s_hw_reported = true;
+        }
+        return false;
+    }
+    if (s_hw_reported) {
+        bio_log("W5500 found\r\n");
+        s_hw_reported = false;
+    }
     wizchip_init(sizes, sizes);
 
     /* short TCP timeouts: 200 ms x 3 retries, so a dead server fails fast */
@@ -167,7 +192,10 @@ void net_init(const net_config_t *cfg, const uint8_t mac[6])
     setRCR(3);
 
     memset(&s_info, 0, sizeof s_info);
-    memcpy(s_info.mac, mac, 6);
+    memcpy(s_info.mac, s_mac, 6);
+    s_link = false;
+    s_ip_ok = false;
+    s_mqtt.isconnected = 0;
     if (cfg->use_dhcp) {
         s_info.dhcp = NETINFO_DHCP;
         wizchip_setnetinfo(&s_info);
@@ -181,6 +209,15 @@ void net_init(const net_config_t *cfg, const uint8_t mac[6])
         s_ip_ok = true;
     }
     s_t_retry = HAL_GetTick() - RECONNECT_MS;
+    return true;
+}
+
+void net_init(const net_config_t *cfg, const uint8_t mac[6])
+{
+    s_cfg = cfg;
+    memcpy(s_mac, mac, 6);
+    s_hw_ok = hw_init();
+    s_t_hw = HAL_GetTick();
 }
 
 void net_poll(void)
@@ -188,9 +225,29 @@ void net_poll(void)
     uint32_t now = HAL_GetTick();
 
     diag_stage(DIAG_NET_LINK);
+    if (!s_hw_ok) {                       /* no W5500: retry now and then, stay offline */
+        if ((uint32_t)(now - s_t_hw) >= HW_RETRY_MS) {
+            s_t_hw = now;
+            s_hw_ok = hw_init();
+        }
+        s_state = NET_DOWN;
+        diag_stage(DIAG_APP);
+        return;
+    }
     if ((uint32_t)(now - s_t_link) >= LINK_CHECK_MS) {
-        bool link = (wizphy_getphylink() == PHY_LINK_ON);
+        bool link;
         s_t_link = now;
+        if (getVERSIONR() != W5500_VERSION) {   /* chip lost (loose wire, no power) */
+            bio_log("W5500 stopped answering\r\n");
+            s_hw_ok = false;
+            s_t_hw = now;
+            s_link = false;
+            s_mqtt.isconnected = 0;          /* do not talk to the missing chip */
+            s_state = NET_DOWN;
+            diag_stage(DIAG_APP);
+            return;
+        }
+        link = (wizphy_getphylink() == PHY_LINK_ON);
         if (link != s_link) {
             s_link = link;
             bio_log("ethernet link %s\r\n", link ? "up" : "down");

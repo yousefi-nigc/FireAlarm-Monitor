@@ -38,6 +38,7 @@
 extern SPI_HandleTypeDef hspi1;
 
 #define W5500_VERSION        0x04u
+#define W5500_RTR_MARK       2001u   /* our retry time (x100 us); the reset default is 2000 */
 #define HW_RETRY_MS          5000u
 
 static const net_config_t *s_cfg;
@@ -290,8 +291,13 @@ static bool hw_init(void)
 
     if (!spi_choose(&ver, &ver_slow)) {
         if (!s_hw_reported) {
-            bio_log("W5500 not found (VERSIONR = 0x%02X at 21 MHz, 0x%02X at 2.6 MHz, expect 0x04): "
-                    "check wiring and 3.3 V; retrying every 5 s\r\n", ver, ver_slow);
+            if (ver == W5500_VERSION || ver_slow == W5500_VERSION) {
+                bio_log("W5500 answers, but the SPI data test failed at every speed: "
+                        "check GND and 3.3 V wires (power dips?); retrying every 5 s\r\n");
+            } else {
+                bio_log("W5500 not found (VERSIONR = 0x%02X at 21 MHz, 0x%02X at 2.6 MHz, expect 0x04): "
+                        "check wiring and 3.3 V; retrying every 5 s\r\n", ver, ver_slow);
+            }
             s_hw_reported = true;
         }
         return false;
@@ -300,8 +306,10 @@ static bool hw_init(void)
     s_hw_reported = false;
     wizchip_init(sizes, sizes);
 
-    /* short TCP timeouts: 200 ms x 3 retries, so a dead server fails fast */
-    setRTR(2000);
+    /* short TCP timeouts: about 200 ms x 3 retries, so a dead server fails fast.
+       RTR = 2001, not the reset default 2000: if it reads 2000 later, the chip
+       has reset itself (power dip) and lost all our settings. */
+    setRTR(W5500_RTR_MARK);
     setRCR(3);
 
     memset(&s_info, 0, sizeof s_info);
@@ -351,8 +359,11 @@ void net_poll(void)
     if ((uint32_t)(now - s_t_link) >= LINK_CHECK_MS) {
         bool link;
         s_t_link = now;
-        if (getVERSIONR() != W5500_VERSION) {   /* chip lost (loose wire, no power) */
-            bio_log("W5500 stopped answering\r\n");
+        uint8_t ver = getVERSIONR();
+        bool lost_settings = ver == W5500_VERSION && getRTR() != W5500_RTR_MARK;
+        if (ver != W5500_VERSION || lost_settings) {   /* loose wire, no power, or a power dip */
+            bio_log(lost_settings ? "W5500 reset itself (lost its settings): power dip on its 3.3 V?\r\n"
+                                  : "W5500 stopped answering\r\n");
             s_hw_ok = false;
             s_t_hw = now;
             s_link = false;

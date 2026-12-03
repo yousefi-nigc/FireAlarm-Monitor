@@ -30,6 +30,7 @@
 /* USER CODE BEGIN Includes */
 #include "app.h"
 #include "selftest.h"
+#include "board_io.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -81,14 +82,16 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
-
+  (void)clk_lse_probe(CLK_LSE_PROBE_MS);   /* no 32.768 kHz crystal -> RTC on LSI */
   /* USER CODE END Init */
 
   /* Configure the system clock */
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
-
+  if (!clk_lse_ok()) {
+    (void)clk_measure_lsi();               /* real LSI frequency, for the RTC prescaler */
+  }
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
@@ -103,6 +106,10 @@ int main(void)
   MX_USART2_UART_Init();
   MX_USART3_UART_Init();
   /* USER CODE BEGIN 2 */
+  if (!clk_lse_ok()) {
+    bio_log("\r\nRTC: 32.768 kHz crystal not running, using internal LSI (%lu Hz measured)\r\n",
+            (unsigned long)clk_lsi_hz());
+  }
   if (selftest_requested()) {
     selftest_run();                 /* Factory button held at power-up: hardware test */
   }

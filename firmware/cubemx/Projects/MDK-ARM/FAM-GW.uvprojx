@@ -658,6 +658,11 @@
               <FileType>1</FileType>
               <FilePath>../../../port/selftest_stm32.c</FilePath>
             </File>
+            <File>
+              <FileName>clock_fallback.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../port/clock_fallback.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

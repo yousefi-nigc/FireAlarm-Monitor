@@ -31,6 +31,7 @@
 #define LINK_CHECK_MS        500u
 #define SNTP_RETRY_MS        60000u
 #define SNTP_RESYNC_MS       (6u * 3600u * 1000u)
+#define SNTP_RESYNC_LSI_MS   (15u * 60u * 1000u)   /* RTC on LSI (no crystal) drifts more */
 #define MQTT_CMD_TIMEOUT_MS  1000u
 
 extern SPI_HandleTypeDef hspi1;
@@ -230,7 +231,8 @@ void net_poll(void)
     http_poll();
 
     /* time */
-    if ((uint32_t)(now - s_t_sntp) >= (s_time_ok ? SNTP_RESYNC_MS : SNTP_RETRY_MS)) {
+    if ((uint32_t)(now - s_t_sntp) >= (!s_time_ok ? SNTP_RETRY_MS
+                                       : clk_lse_ok() ? SNTP_RESYNC_MS : SNTP_RESYNC_LSI_MS)) {
         s_t_sntp = now;
         sntp_request();
     }

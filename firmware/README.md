@@ -32,6 +32,7 @@ firmware/
 │   ├── http_w5500.c/.h          سرور HTTP روی سوکت 3 تراشه W5500 (پورت 80)
 │   ├── tls_w5500.c/.h           TLS 1.2 روی سوکت MQTT (mbedTLS)
 │   ├── entropy_stm32.c          منبع تصادفی سخت‌افزاری (RNG) برای TLS
+│   ├── clock_fallback.c/.h      اگر کریستال 32.768kHz کار نکند، RTC روی LSI (با اندازه‌گیری فرکانس)
 │   └── mbedtls_config_fam.h     پیکربندی حداقلی mbedTLS
 ├── bootloader/                  Bootloader (32KB اول فلش داخلی)
 │   ├── boot_main.c              سطح رجیستر، بدون HAL؛ پاک‌کردن و نوشتن فلش از RAM
@@ -66,6 +67,11 @@ ST-Link نصب `Keil::STM32F4xx_DFP` از Pack Installer توصیه می‌شو�
    (کتابخانه WIZnet به‌طور پیش‌فرض روی W6300 است). فایل `MQTTFormat.c` عمداً اضافه نشده.
 3. **main.c:** فراخوانی `app_init()` و `app_poll()` در بخش‌های USER CODE.
 4. **stm32f4xx_it.c:** فراخوانی `bio_tick_1ms()` و `net_tick_1ms()` در SysTick_Handler.
+5. **کریستال 32.768kHz اختیاری** (`port/clock_fallback.c`): در `main.c` پیش از `SystemClock_Config()`
+   روشن شدن LSE امتحان می‌شود؛ اگر روشن نشد، `main.h` (بخش USER CODE EM) دو نام `RCC_LSE_ON` و
+   `RCC_RTCCLKSOURCE_LSE` را در کد تولیدشده به LSE خاموش و RTC روی LSI برمی‌گرداند، فرکانس LSI با
+   TIM5 اندازه‌گیری و تقسیم‌کننده RTC در `rtc.c` (USER CODE RTC_Init 2) تنظیم می‌شود. همه در بخش‌های
+   USER CODE است و با Generate Code پاک نمی‌شود. تنظیم CubeMX (RTC روی LSE) برای برد نهایی دست نخورده است.
 
 > اگر دوباره در CubeMX دکمه Generate Code را زدید، بعد از آن بررسی کنید که کامپایلر هنوز
 > Arm Compiler 6 باشد و گروه‌های App، Port و ioLibrary سر جایشان باشند.

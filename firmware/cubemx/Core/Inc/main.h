@@ -31,7 +31,7 @@ extern "C" {
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "clock_fallback.h"
 /* USER CODE END Includes */
 
 /* Exported types ------------------------------------------------------------*/
@@ -46,7 +46,17 @@ extern "C" {
 
 /* Exported macro ------------------------------------------------------------*/
 /* USER CODE BEGIN EM */
-
+/* LSE fallback (port/clock_fallback.c). CubeMX generates SystemClock_Config()
+   and HAL_RTC_MspInit() for the 32.768 kHz crystal; without it (X3 is not
+   fitted on most STM32F4DISCOVERY boards) they would stop in Error_Handler.
+   These two names are used only by that generated code, which includes
+   main.h; they now follow clk_lse_probe(), run before SystemClock_Config().
+   The HAL driver sources do not include main.h and keep the original values.
+   Kept in a USER CODE section so it survives "Generate Code". */
+#undef  RCC_LSE_ON
+#define RCC_LSE_ON               (clk_lse_state())
+#undef  RCC_RTCCLKSOURCE_LSE
+#define RCC_RTCCLKSOURCE_LSE     (clk_rtc_source())
 /* USER CODE END EM */
 
 /* Exported functions prototypes ---------------------------------------------*/

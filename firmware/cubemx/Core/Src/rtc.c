@@ -52,7 +52,12 @@ void MX_RTC_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN RTC_Init 2 */
-
+  /* Without the LSE crystal the RTC runs on LSI: set the prescalers from the
+     measured LSI frequency (port/clock_fallback.c). Nothing to do with LSE. */
+  if (!clk_rtc_apply())
+  {
+    Error_Handler();
+  }
   /* USER CODE END RTC_Init 2 */
 
 }

@@ -91,7 +91,11 @@ void selftest_run(void)
     /* clocks */
     result("System clock 168 MHz", SystemCoreClock == 168000000u, "%lu Hz", (unsigned long)SystemCoreClock);
     result("HSE crystal (8 MHz)", (RCC->CR & RCC_CR_HSERDY) != 0u, "");
-    result("LSE crystal (32.768 kHz)", (RCC->BDCR & RCC_BDCR_LSERDY) != 0u, "");
+    result("LSE crystal (32.768 kHz)", clk_lse_ok(), "%s",
+           clk_lse_ok() ? "" : "not running (X3 not fitted on Discovery?)");
+    if (!clk_lse_ok()) {
+        bio_log("  [INFO] RTC runs on internal LSI     %lu Hz measured\r\n", (unsigned long)clk_lsi_hz());
+    }
     HAL_RTC_GetTime(&hrtc, &t1, RTC_FORMAT_BIN); HAL_RTC_GetDate(&hrtc, &d, RTC_FORMAT_BIN);
     wait_ms(1100);
     HAL_RTC_GetTime(&hrtc, &t2, RTC_FORMAT_BIN); HAL_RTC_GetDate(&hrtc, &d, RTC_FORMAT_BIN);

@@ -68,7 +68,7 @@ void MX_GPIO_Init(void)
   /*Configure GPIO pin : TAMPER_Pin */
   GPIO_InitStruct.Pin = TAMPER_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(TAMPER_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pin : W5500_CS_Pin */
@@ -96,7 +96,7 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Pin = IN1_Pin|IN2_Pin|IN3_Pin|IN4_Pin
                           |IN5_Pin|IN6_Pin|IN7_Pin|IN8_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
 
   /*Configure GPIO pin : FLASH_CS_Pin */
@@ -118,7 +118,7 @@ void MX_GPIO_Init(void)
   /*Configure GPIO pin : BTN_FACTORY_Pin */
   GPIO_InitStruct.Pin = BTN_FACTORY_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(BTN_FACTORY_GPIO_Port, &GPIO_InitStruct);
 
 }

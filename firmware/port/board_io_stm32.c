@@ -15,6 +15,7 @@
 #include <string.h>
 #include "main.h"
 #include "board_io.h"
+#include "bio_diag.h"
 
 #define BIO_ALIVE_TIMEOUT_MS   5000u
 #define BIO_WDI_PERIOD_MS      200u
@@ -41,7 +42,15 @@ extern UART_HandleTypeDef huart3;
 #endif
 
 static volatile uint32_t s_alive_ms;
+static volatile bool     s_loop_running;   /* main loop has kicked at least once */
+static volatile bool     s_stuck_saved;
+static volatile diag_stage_t s_stage;
 static const char *s_boot_reason;
+
+#define DIAG_MAGIC        0xD1A60000u
+#define DIAG_KIND_STUCK   1u
+#define DIAG_KIND_FAULT   2u
+static void diag_save(uint32_t kind, uint32_t pc, uint32_t lr, uint32_t cfsr, uint32_t hfsr);
 
 /* ------------------------------------------------------------------ time */
 
@@ -186,6 +195,7 @@ void bio_led(bio_led_t led, bool on)
 void bio_watchdog_kick(void)
 {
     s_alive_ms = HAL_GetTick();
+    s_loop_running = true;
 }
 
 /* Call from HAL_SYSTICK_Callback() (every 1 ms). */
@@ -194,12 +204,80 @@ void bio_tick_1ms(void)
     uint32_t now = HAL_GetTick();
 
     if ((uint32_t)(now - s_alive_ms) >= BIO_ALIVE_TIMEOUT_MS) {
+        if (s_loop_running && !s_stuck_saved) {   /* record where, once */
+            s_stuck_saved = true;
+            diag_save(DIAG_KIND_STUCK, 0, 0, 0, 0);
+        }
         return;                  /* main loop stuck: let the watchdogs bite */
     }
     if ((now % BIO_WDI_PERIOD_MS) == 0u) {
         HAL_GPIO_TogglePin(WDI_GPIO_Port, WDI_Pin);
-        HAL_IWDG_Refresh(&hiwdg);
+        if (hiwdg.Instance != NULL) {             /* not before MX_IWDG_Init() */
+            HAL_IWDG_Refresh(&hiwdg);
+        }
     }
+}
+
+/* ------------------------------------------------------ reset diagnosis */
+
+static const char *const k_stage_names[DIAG_STAGE_COUNT] = {
+    "application", "PHY link", "DHCP", "web page", "SNTP", "TCP connect",
+    "TLS handshake", "MQTT connect", "MQTT yield", "MQTT publish"
+};
+
+void diag_stage(diag_stage_t stage) { s_stage = stage; }
+
+/* BKP1R = magic | kind, BKP2R = stage, BKP3R = PC, BKP4R = LR,
+ * BKP5R = CFSR, BKP6R = HFSR. BKP0R is the RTC "time valid" flag. */
+static void diag_save(uint32_t kind, uint32_t pc, uint32_t lr, uint32_t cfsr, uint32_t hfsr)
+{
+    PWR->CR |= PWR_CR_DBP;                        /* backup domain write access */
+    RTC->BKP2R = (uint32_t)s_stage;
+    RTC->BKP3R = pc;
+    RTC->BKP4R = lr;
+    RTC->BKP5R = cfsr;
+    RTC->BKP6R = hfsr;
+    RTC->BKP1R = DIAG_MAGIC | kind;               /* last: marks the record valid */
+}
+
+void diag_hardfault(uint32_t exc_return)
+{
+    /* Exception frame: r0 r1 r2 r3 r12 lr pc xpsr, on MSP or PSP. */
+    const uint32_t *frame = (const uint32_t *)((exc_return & 4u) ? __get_PSP() : __get_MSP());
+    uint32_t pc = 0, lr = 0;
+    unsigned i;
+
+    /* The compiler may have pushed a few registers in this handler before
+       we got here; find the frame by its shape (xPSR Thumb bit, PC in flash). */
+    for (i = 0; i < 16u; i++) {
+        if ((frame[i + 7u] & 0x01000000u) != 0u
+            && frame[i + 6u] >= FLASH_BASE && frame[i + 6u] < FLASH_BASE + 0x100000u) {
+            pc = frame[i + 6u];
+            lr = frame[i + 5u];
+            break;
+        }
+    }
+    diag_save(DIAG_KIND_FAULT, pc, lr, SCB->CFSR, SCB->HFSR);
+}
+
+void diag_report(void)
+{
+    uint32_t rec = RTC->BKP1R;
+    uint32_t stage = RTC->BKP2R;
+    const char *name = stage < DIAG_STAGE_COUNT ? k_stage_names[stage] : "?";
+
+    if ((rec & 0xFFFF0000u) != DIAG_MAGIC) {
+        return;
+    }
+    if ((rec & 0xFFFFu) == DIAG_KIND_FAULT) {
+        bio_log("LAST RESET: HardFault at PC=0x%08lX LR=0x%08lX CFSR=0x%08lX HFSR=0x%08lX (in %s)\r\n",
+                (unsigned long)RTC->BKP3R, (unsigned long)RTC->BKP4R,
+                (unsigned long)RTC->BKP5R, (unsigned long)RTC->BKP6R, name);
+    } else {
+        bio_log("LAST RESET: main loop stuck for 5 s in: %s\r\n", name);
+    }
+    PWR->CR |= PWR_CR_DBP;
+    RTC->BKP1R = 0;
 }
 
 /* ----------------------------------------------------------- misc / info */

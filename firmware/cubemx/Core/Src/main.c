@@ -31,6 +31,7 @@
 #include "app.h"
 #include "selftest.h"
 #include "board_io.h"
+#include "bio_diag.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -110,6 +111,7 @@ int main(void)
     bio_log("\r\nRTC: 32.768 kHz crystal not running, using internal LSI (%lu Hz measured)\r\n",
             (unsigned long)clk_lsi_hz());
   }
+  diag_report();                           /* why the last watchdog reset happened */
   if (selftest_requested()) {
     selftest_run();                 /* Factory button held at power-up: hardware test */
   }

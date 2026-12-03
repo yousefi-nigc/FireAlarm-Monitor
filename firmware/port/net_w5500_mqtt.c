@@ -21,6 +21,7 @@
 #include "net_w5500_hw.h"
 #include "tls_w5500.h"
 #include "app_config.h"
+#include "bio_diag.h"
 
 #define SOCK_DHCP            0
 #define SOCK_MQTT            1
@@ -81,12 +82,14 @@ static void mqtt_try_connect(void)
     MQTTPacket_connectData opt = MQTTPacket_connectData_initializer;
 
     NewNetwork(&s_net, SOCK_MQTT);
+    diag_stage(DIAG_NET_TCP_CONNECT);
     if (ConnectNetwork(&s_net, (uint8_t *)s_cfg->server_ip, s_cfg->server_port) != SOCK_OK) {
         close(SOCK_MQTT);
         bio_log("server %u.%u.%u.%u unreachable\r\n", s_cfg->server_ip[0],
                 s_cfg->server_ip[1], s_cfg->server_ip[2], s_cfg->server_ip[3]);
         return;
     }
+    diag_stage(DIAG_NET_TLS);
     if (s_cfg->use_tls && !tls_start(&s_net, APP_TLS_HOSTNAME)) {
         disconnect(SOCK_MQTT);
         close(SOCK_MQTT);
@@ -98,6 +101,7 @@ static void mqtt_try_connect(void)
     opt.username.cstring = (char *)s_cfg->token;
     opt.keepAliveInterval = 60;
     opt.cleansession = 1;
+    diag_stage(DIAG_NET_MQTT_CONNECT);
     if (MQTTConnect(&s_mqtt, &opt) != SUCCESS) {
         bio_log("MQTT connect refused (check token)\r\n");
         mqtt_close();
@@ -183,6 +187,7 @@ void net_poll(void)
 {
     uint32_t now = HAL_GetTick();
 
+    diag_stage(DIAG_NET_LINK);
     if ((uint32_t)(now - s_t_link) >= LINK_CHECK_MS) {
         bool link = (wizphy_getphylink() == PHY_LINK_ON);
         s_t_link = now;
@@ -196,9 +201,11 @@ void net_poll(void)
     }
     if (!s_link) {
         s_state = NET_DOWN;
+        diag_stage(DIAG_APP);
         return;
     }
 
+    diag_stage(DIAG_NET_DHCP);
     if (s_cfg->use_dhcp) {
         if ((uint32_t)(now - s_t_dhcp_sec) >= 1000u) {
             s_t_dhcp_sec = now;
@@ -224,13 +231,16 @@ void net_poll(void)
     }
     if (!s_ip_ok) {
         s_state = NET_LINK_UP;
+        diag_stage(DIAG_APP);
         return;
     }
 
     /* configuration web page */
+    diag_stage(DIAG_NET_HTTP);
     http_poll();
 
     /* time */
+    diag_stage(DIAG_NET_SNTP);
     if ((uint32_t)(now - s_t_sntp) >= (!s_time_ok ? SNTP_RETRY_MS
                                        : clk_lse_ok() ? SNTP_RESYNC_MS : SNTP_RESYNC_LSI_MS)) {
         s_t_sntp = now;
@@ -244,11 +254,13 @@ void net_poll(void)
         mqtt_try_connect();
     }
     if (s_mqtt.isconnected) {
+        diag_stage(DIAG_NET_MQTT_YIELD);
         if (MQTTYield(&s_mqtt, 1) != SUCCESS || getSn_SR(SOCK_MQTT) != SOCK_ESTABLISHED) {
             mqtt_close();
         }
     }
     s_state = s_mqtt.isconnected ? NET_CONNECTED : NET_LINK_UP;
+    diag_stage(DIAG_APP);
 }
 
 net_state_t net_state(void) { return s_state; }
@@ -265,11 +277,14 @@ bool net_publish(const char *topic, const char *payload, size_t len)
     m.retained = 0;
     m.payload = (void *)payload;
     m.payloadlen = len;
+    diag_stage(DIAG_NET_PUBLISH);
     if (MQTTPublish(&s_mqtt, topic, &m) != SUCCESS) {
         mqtt_close();
         s_state = NET_LINK_UP;
+        diag_stage(DIAG_APP);
         return false;
     }
+    diag_stage(DIAG_APP);
     return true;
 }
 

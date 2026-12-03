@@ -24,6 +24,7 @@
 /* USER CODE BEGIN Includes */
 #include "board_io.h"
 #include "net_if.h"
+#include "bio_diag.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -86,7 +87,11 @@ void NMI_Handler(void)
 void HardFault_Handler(void)
 {
   /* USER CODE BEGIN HardFault_IRQn 0 */
-
+  {
+    uint32_t exc_return;
+    __asm volatile ("mov %0, lr" : "=r" (exc_return));
+    diag_hardfault(exc_return);     /* saved for the next boot; watchdog resets */
+  }
   /* USER CODE END HardFault_IRQn 0 */
   while (1)
   {

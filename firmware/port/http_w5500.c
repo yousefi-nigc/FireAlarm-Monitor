@@ -1,12 +1,16 @@
 /*
- * Minimal HTTP server on W5500 socket 3, one connection at a time.
- * Collects one request, lets web_config.c build the reply, sends it and
- * closes the connection. Called from net_poll() once the board has an IP.
+ * Minimal HTTP server on W5500 sockets 3..5: up to three connections at once.
+ * Each collects one request, lets web_config.c build the reply, sends it and
+ * closes. Called from net_poll() once the board has an IP.
  *
- * The socket is in non-blocking mode and every wait has a deadline: the
- * library's blocking send()/disconnect() wait for the browser (window space,
- * its FIN) with no time limit, which stalled the main loop until the
- * watchdog reset the board ("main loop stuck ... in: web page").
+ * Why three: browsers open spare connections in advance and may send nothing
+ * on them for seconds. With a single socket such an idle connection held the
+ * port, so the real request (e.g. the settings form) was refused or late.
+ *
+ * Sockets are non-blocking and every wait has a deadline: the library's
+ * blocking send()/disconnect() wait for the browser (window space, its FIN)
+ * with no time limit, which stalled the main loop until the watchdog reset
+ * the board ("main loop stuck ... in: web page").
  */
 #include <string.h>
 #include "main.h"
@@ -16,66 +20,74 @@
 #include "board_io.h"
 #include "http_w5500.h"
 
-#define SOCK_HTTP        3
-#define REQ_TIMEOUT_MS   5000u     /* whole request must arrive within this */
-#define SEND_TIMEOUT_MS  1500u     /* whole reply must be accepted within this */
-#define CLOSE_TIMEOUT_MS 1000u     /* browser gets this long to finish closing */
+#define HTTP_FIRST_SOCK  3
+#define HTTP_SOCKS       3          /* sockets 3, 4, 5 */
+#define REQ_TIMEOUT_MS   5000u      /* whole request must arrive within this */
+#define SEND_TIMEOUT_MS  1500u      /* whole reply must be accepted within this */
+#define CLOSE_TIMEOUT_MS 1000u      /* browser gets this long to finish closing */
 #define TX_CHUNK         2048u
 
-static char     s_req[1536];
-static size_t   s_len;
-static uint32_t s_t_conn, s_t_close;
-static bool     s_active, s_closing;
-static char     s_resp[6144];
+typedef struct {
+    char     req[1536];
+    size_t   len;
+    uint32_t t_conn, t_close;
+    bool     active, closing;
+} http_conn_t;
 
-/* One debug line per request: "web: POST /save (812 bytes) -> 400". */
-static void log_request(int n)
+static http_conn_t s_conn[HTTP_SOCKS];
+static char        s_resp[6144];        /* shared: replies are built and sent one at a time */
+
+static void reset_conn(http_conn_t *c)
+{
+    c->active = false;
+    c->len = 0;
+    c->req[0] = '\0';                    /* never parse an old request again */
+}
+
+/* One debug line per request: "web: POST /save (812 bytes) -> 200". */
+static void log_request(const http_conn_t *c, int n)
 {
     size_t i = 0;
     char code[9] = "no reply";
     char line[48];
 
-    while (i < sizeof line - 1u && i < s_len && s_req[i] != '\r' && s_req[i] != '\n') {
-        char ch = s_req[i];
+    while (i < sizeof line - 1u && i < c->len && c->req[i] != '\r' && c->req[i] != '\n') {
+        char ch = c->req[i];
         line[i] = (ch >= 32 && ch < 127) ? ch : '?';
         i++;
     }
     line[i] = '\0';
     if (i > 9u && strncmp(&line[i - 9u], " HTTP/1.1", 9) == 0) {
-        line[i - 9u] = '\0';                   /* drop the protocol */
+        line[i - 9u] = '\0';             /* drop the protocol */
     }
     if (n > 12 && strncmp(s_resp, "HTTP/1.", 7) == 0) {
-        memcpy(code, &s_resp[9], 3);           /* "HTTP/1.1 200 OK" -> "200" */
+        memcpy(code, &s_resp[9], 3);     /* "HTTP/1.1 200 OK" -> "200" */
         code[3] = '\0';
     }
-    bio_log("web: %s (%u bytes) -> %s\r\n", line, (unsigned)s_len, code);
+    bio_log("web: %s (%u bytes) -> %s\r\n", line, (unsigned)c->len, code);
 }
 
-static void open_listen_socket(void)
+static void open_listen_socket(uint8_t sn, http_conn_t *c)
 {
     uint8_t mode = SOCK_IO_NONBLOCK;
 
-    s_active = false;
-    s_closing = false;
-    s_len = 0;
-    s_req[0] = '\0';
-    if (socket(SOCK_HTTP, Sn_MR_TCP, APP_WEB_PORT, 0) == SOCK_HTTP) {
-        (void)ctlsocket(SOCK_HTTP, CS_SET_IOMODE, &mode);
+    reset_conn(c);
+    c->closing = false;
+    if (socket(sn, Sn_MR_TCP, APP_WEB_PORT, 0) == (int8_t)sn) {
+        (void)ctlsocket(sn, CS_SET_IOMODE, &mode);
     }
 }
 
 /* Start a graceful close; http_poll() forces it after CLOSE_TIMEOUT_MS. */
-static void start_close(void)
+static void start_close(uint8_t sn, http_conn_t *c)
 {
-    (void)disconnect(SOCK_HTTP);               /* non-blocking: returns at once */
-    s_active = false;
-    s_len = 0;
-    s_req[0] = '\0';                          /* never parse the old request again */
-    s_closing = true;
-    s_t_close = HAL_GetTick();
+    (void)disconnect(sn);                /* non-blocking: returns at once */
+    reset_conn(c);
+    c->closing = true;
+    c->t_close = HAL_GetTick();
 }
 
-static void respond_and_close(int n)
+static void respond_and_close(uint8_t sn, http_conn_t *c, int n)
 {
     size_t off = 0;
     uint32_t t0 = HAL_GetTick();
@@ -84,74 +96,84 @@ static void respond_and_close(int n)
         size_t chunk = (size_t)n - off;
         int32_t sent;
         if (chunk > TX_CHUNK) chunk = TX_CHUNK;
-        sent = send(SOCK_HTTP, (uint8_t *)&s_resp[off], (uint16_t)chunk);
+        sent = send(sn, (uint8_t *)&s_resp[off], (uint16_t)chunk);
         if (sent > 0) {
             off += (size_t)sent;
         } else if (sent != SOCK_BUSY || (uint32_t)(HAL_GetTick() - t0) >= SEND_TIMEOUT_MS) {
-            break;                             /* error, or browser too slow */
+            break;                       /* error, or browser too slow */
         }
     }
     /* let the last chunk go out before the FIN, but not forever */
-    while (n > 0 && getSn_SR(SOCK_HTTP) == SOCK_ESTABLISHED
-           && getSn_TX_FSR(SOCK_HTTP) != getSn_TxMAX(SOCK_HTTP)
+    while (n > 0 && getSn_SR(sn) == SOCK_ESTABLISHED
+           && getSn_TX_FSR(sn) != getSn_TxMAX(sn)
            && (uint32_t)(HAL_GetTick() - t0) < SEND_TIMEOUT_MS) {
     }
-    start_close();
+    start_close(sn, c);
 }
 
-void http_poll(void)
+static void poll_one(uint8_t sn, http_conn_t *c)
 {
-    uint8_t sr = getSn_SR(SOCK_HTTP);
+    uint8_t sr = getSn_SR(sn);
 
-    if (s_closing && sr != SOCK_CLOSED) {
-        if ((uint32_t)(HAL_GetTick() - s_t_close) >= CLOSE_TIMEOUT_MS) {
-            (void)close(SOCK_HTTP);            /* browser did not finish: drop it */
-            s_closing = false;
+    if (c->closing && sr != SOCK_CLOSED) {
+        if ((uint32_t)(HAL_GetTick() - c->t_close) >= CLOSE_TIMEOUT_MS) {
+            (void)close(sn);             /* browser did not finish: drop it */
+            c->closing = false;
         }
         return;
     }
     switch (sr) {
     case SOCK_CLOSED:
-        open_listen_socket();
+        open_listen_socket(sn, c);
         break;
     case SOCK_INIT:
-        (void)listen(SOCK_HTTP);
+        (void)listen(sn);
         break;
     case SOCK_ESTABLISHED: {
         uint16_t avail;
-        int c;
-        if (!s_active) {                       /* new connection */
-            s_active = true;
-            s_len = 0;
-            s_req[0] = '\0';
-            s_t_conn = HAL_GetTick();
-            if (getSn_IR(SOCK_HTTP) & Sn_IR_CON) setSn_IR(SOCK_HTTP, Sn_IR_CON);
+        int done;
+        if (!c->active) {                /* new connection */
+            reset_conn(c);
+            c->active = true;
+            c->t_conn = HAL_GetTick();
+            if (getSn_IR(sn) & Sn_IR_CON) setSn_IR(sn, Sn_IR_CON);
         }
-        avail = getSn_RX_RSR(SOCK_HTTP);
+        avail = getSn_RX_RSR(sn);
         if (avail > 0u) {
-            size_t room = sizeof s_req - 1u - s_len;
+            size_t room = sizeof c->req - 1u - c->len;
             int32_t n;
             if (avail > room) avail = (uint16_t)room;
-            n = (avail > 0u) ? recv(SOCK_HTTP, (uint8_t *)&s_req[s_len], avail) : 0;
-            if (n > 0) s_len += (size_t)n;
-            s_req[s_len] = '\0';
+            n = (avail > 0u) ? recv(sn, (uint8_t *)&c->req[c->len], avail) : 0;
+            if (n > 0) c->len += (size_t)n;
+            c->req[c->len] = '\0';
         }
-        c = web_request_complete(s_req, s_len);
-        if (c > 0) {
-            int n = web_handle(s_req, s_len, s_resp, sizeof s_resp);
-            log_request(n);
-            respond_and_close(n);
-        } else if (c < 0 || (uint32_t)(HAL_GetTick() - s_t_conn) >= REQ_TIMEOUT_MS) {
-            bio_log("web: %s request (%u bytes), closed without reply\r\n",
-                    c < 0 ? "unusable" : "incomplete", (unsigned)s_len);
-            respond_and_close(0);              /* bad or too slow: just close */
+        done = web_request_complete(c->req, c->len);
+        if (done > 0) {
+            int n = web_handle(c->req, c->len, s_resp, sizeof s_resp);
+            log_request(c, n);
+            respond_and_close(sn, c, n);
+        } else if (done < 0 || (uint32_t)(HAL_GetTick() - c->t_conn) >= REQ_TIMEOUT_MS) {
+            if (c->len > 0u) {           /* idle spare connections are normal: no log */
+                bio_log("web: %s request (%u bytes), closed without reply\r\n",
+                        done < 0 ? "unusable" : "incomplete", (unsigned)c->len);
+            }
+            respond_and_close(sn, c, 0); /* bad or too slow: just close */
         }
         break;
     }
-    case SOCK_CLOSE_WAIT:                      /* browser closed first */
-        start_close();
+    case SOCK_CLOSE_WAIT:                /* browser closed first */
+        start_close(sn, c);
         break;
-    default:                                   /* LISTEN, SYNRECV, closing states */
+    default:                             /* LISTEN, SYNRECV, closing states */
         break;
+    }
+}
+
+void http_poll(void)
+{
+    unsigned i;
+
+    for (i = 0; i < HTTP_SOCKS; i++) {
+        poll_one((uint8_t)(HTTP_FIRST_SOCK + i), &s_conn[i]);
     }
 }

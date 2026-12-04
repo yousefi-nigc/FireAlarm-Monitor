@@ -101,6 +101,46 @@ class TB:
         return next((x for x in page["data"] if (x.get("name") or x.get("title")) == name), None)
 
 
+SOUND_FQN = "fam_alarm_sound"          # used in dashboard.json as "tenant.fam_alarm_sound"
+SOUND_HTML = ('<div class="fam-snd off ok"><div class="fam-snd-icon">&#128266;</div>'
+              '<div class="fam-snd-state"></div><div class="fam-snd-count"></div></div>')
+SOUND_CSS = """
+.fam-snd { height: 100%; box-sizing: border-box; padding: 6px 10px; cursor: pointer; user-select: none;
+           display: flex; flex-direction: column; justify-content: center; align-items: center;
+           text-align: center; font-family: Tahoma, sans-serif; direction: rtl; border-radius: 4px; }
+.fam-snd-icon { font-size: 22px; line-height: 1; }
+.fam-snd-state { font-size: 13px; font-weight: bold; margin-top: 4px; }
+.fam-snd-count { font-size: 12px; margin-top: 2px; }
+.fam-snd.on.ok { background: #e8f5e9; color: #1b5e20; }
+.fam-snd.off.ok { background: #fff3e0; color: #e65100; }
+.fam-snd.major { background: #ffe0b2; color: #bf360c; }
+.fam-snd.crit { background: #c62828; color: #fff; }
+.fam-snd.off.crit, .fam-snd.off.major { animation: fam-blink 1s steps(2) infinite; }
+@keyframes fam-blink { 50% { background: #fff; color: #c62828; } }
+"""
+
+
+def sound_widget(tb):
+    """Widget type that sounds a siren while a fire alarm is not acknowledged (widget_alarm_sound.js)."""
+    descriptor = {
+        "type": "static", "sizeX": 4, "sizeY": 2, "resources": [],
+        "templateHtml": SOUND_HTML, "templateCss": SOUND_CSS,
+        "controllerScript": (HERE / "widget_alarm_sound.js").read_text(encoding="utf-8"),
+        "settingsSchema": "", "dataKeySettingsSchema": "",
+        "defaultConfig": json.dumps({"datasources": [], "showTitle": False, "title": "صدای آلارم",
+                                     "backgroundColor": "#ffffff", "padding": "0px", "settings": {}}),
+    }
+    found = tb.get("/api/widgetTypes", pageSize=100, page=0, textSearch="FAM alarm sound", tenantOnly="true")
+    old = next((x for x in found["data"] if x.get("fqn") == SOUND_FQN), None)
+    body = {"fqn": SOUND_FQN, "name": "FAM alarm sound", "descriptor": descriptor,
+            "description": "Siren while a fire alarm is not acknowledged; beep for faults."}
+    if old:
+        body["id"] = old["id"]
+        body["version"] = tb.get(f"/api/widgetType/{old['id']['id']}").get("version")
+    tb.post("/api/widgetType", body)
+    print("     alarm sound widget ready")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default=os.environ.get("TB_URL", "http://localhost:8080"))
@@ -135,6 +175,7 @@ def main():
     dash_file = HERE / "dashboard.json"
     if dash_file.exists():
         print("4/4 Dashboard ...")
+        sound_widget(tb)
         dash = json.loads(dash_file.read_text(encoding="utf-8"))
         old = tb.find("/api/tenant/dashboards", dash["title"])
         if old:

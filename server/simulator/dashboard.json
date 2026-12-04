@@ -161,7 +161,7 @@
      "titleColor": "rgba(0, 0, 0, 0.54)"
     },
     "id": "ca2ac40e-8f0c-4fa3-9956-7dc8279f4822",
-    "sizeX": 6,
+    "sizeX": 5,
     "sizeY": 2,
     "row": 0,
     "col": 0
@@ -324,10 +324,10 @@
      "titleColor": "rgba(0, 0, 0, 0.54)"
     },
     "id": "c24f48b4-1c81-415b-b73d-6e79908e8236",
-    "sizeX": 6,
+    "sizeX": 5,
     "sizeY": 2,
     "row": 0,
-    "col": 6
+    "col": 5
    },
    "a23ea884-6c5e-4c91-875e-af2adf95b4b3": {
     "typeFullFqn": "system.alarm_count",
@@ -488,10 +488,10 @@
      "titleColor": "rgba(0, 0, 0, 0.54)"
     },
     "id": "a23ea884-6c5e-4c91-875e-af2adf95b4b3",
-    "sizeX": 6,
+    "sizeX": 5,
     "sizeY": 2,
     "row": 0,
-    "col": 12
+    "col": 10
    },
    "f845c70b-1f0c-4055-a7d4-88a3099a0aff": {
     "typeFullFqn": "system.entity_count",
@@ -626,10 +626,10 @@
      "titleColor": "rgba(0, 0, 0, 0.54)"
     },
     "id": "f845c70b-1f0c-4055-a7d4-88a3099a0aff",
-    "sizeX": 6,
+    "sizeX": 5,
     "sizeY": 2,
     "row": 0,
-    "col": 18
+    "col": 15
    },
    "61174e31-6535-480a-bcfa-18b544c82d0a": {
     "type": "latest",
@@ -1204,6 +1204,29 @@
     "typeFullFqn": "system.cards.entities_table",
     "row": 11,
     "col": 0
+   },
+   "f4a1a2e0-5d0c-4b6e-9a77-0fa5a1a5d5a1": {
+    "typeFullFqn": "tenant.fam_alarm_sound",
+    "type": "static",
+    "id": "f4a1a2e0-5d0c-4b6e-9a77-0fa5a1a5d5a1",
+    "sizeX": 4,
+    "sizeY": 2,
+    "row": 0,
+    "col": 20,
+    "config": {
+     "datasources": [],
+     "showTitle": false,
+     "title": "صدای آلارم",
+     "backgroundColor": "#ffffff",
+     "color": "rgba(0, 0, 0, 0.87)",
+     "padding": "0px",
+     "settings": {},
+     "dropShadow": true,
+     "enableFullscreen": false,
+     "widgetStyle": {},
+     "titleStyle": {},
+     "actions": {}
+    }
    }
   },
   "states": {
@@ -1214,7 +1237,7 @@
      "main": {
       "widgets": {
        "ca2ac40e-8f0c-4fa3-9956-7dc8279f4822": {
-        "sizeX": 6,
+        "sizeX": 5,
         "sizeY": 2,
         "row": 0,
         "col": 0,
@@ -1222,26 +1245,26 @@
         "mobileHeight": 3
        },
        "c24f48b4-1c81-415b-b73d-6e79908e8236": {
-        "sizeX": 6,
+        "sizeX": 5,
         "sizeY": 2,
         "row": 0,
-        "col": 6,
+        "col": 5,
         "mobileOrder": 2,
         "mobileHeight": 3
        },
        "a23ea884-6c5e-4c91-875e-af2adf95b4b3": {
-        "sizeX": 6,
+        "sizeX": 5,
         "sizeY": 2,
         "row": 0,
-        "col": 12,
+        "col": 10,
         "mobileOrder": 3,
         "mobileHeight": 3
        },
        "f845c70b-1f0c-4055-a7d4-88a3099a0aff": {
-        "sizeX": 6,
+        "sizeX": 5,
         "sizeY": 2,
         "row": 0,
-        "col": 18,
+        "col": 15,
         "mobileOrder": 4,
         "mobileHeight": 3
        },
@@ -1268,6 +1291,12 @@
         "col": 0,
         "mobileOrder": 7,
         "mobileHeight": 6
+       },
+       "f4a1a2e0-5d0c-4b6e-9a77-0fa5a1a5d5a1": {
+        "sizeX": 4,
+        "sizeY": 2,
+        "row": 0,
+        "col": 20
        }
       },
       "gridSettings": {

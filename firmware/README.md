@@ -73,6 +73,11 @@ ST-Link نصب `Keil::STM32F4xx_DFP` از Pack Installer توصیه می‌شو�
    TIM5 اندازه‌گیری و تقسیم‌کننده RTC در `rtc.c` (USER CODE RTC_Init 2) تنظیم می‌شود. همه در بخش‌های
    USER CODE است و با Generate Code پاک نمی‌شود. تنظیم CubeMX (RTC روی LSE) برای برد نهایی دست نخورده است.
 
+تغییر در کتابخانه WIZnet (`lib/ioLibrary_Driver/Ethernet/socket.c`، با توضیح «FAM-GW change»): حلقه‌های انتظار
+`connect`، `disconnect`، `send` و `sendto` حداکثر 1.5 ثانیه منتظر می‌مانند (زمان از `wiz_millis()` در
+`port/net_w5500_mqtt.c`). بدون این، کابل شل یا افت برق W5500 برنامه را در DHCP یا صفحه وب نگه می‌داشت تا
+Watchdog برد را ریست کند. اگر کتابخانه را به‌روز کردید، این تغییر را دوباره اعمال کنید.
+
 > اگر دوباره در CubeMX دکمه Generate Code را زدید، بعد از آن بررسی کنید که کامپایلر هنوز
 > Arm Compiler 6 باشد و گروه‌های App، Port و ioLibrary سر جایشان باشند.
 

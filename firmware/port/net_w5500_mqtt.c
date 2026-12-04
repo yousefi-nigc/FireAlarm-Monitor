@@ -497,6 +497,9 @@ void net_get_ip(uint8_t ip[4]) { getSIPR(ip); }
 uint8_t net_hw_version(void) { return getVERSIONR(); }
 bool    net_hw_link(void)    { return wizphy_getphylink() == PHY_LINK_ON; }
 
+/* Time base for the wait limits added to ioLibrary's socket.c. */
+uint32_t wiz_millis(void) { return HAL_GetTick(); }
+
 void net_tick_1ms(void)
 {
     MilliTimer_Handler();

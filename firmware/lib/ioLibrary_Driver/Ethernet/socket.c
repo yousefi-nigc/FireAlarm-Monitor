@@ -55,6 +55,13 @@
 //*****************************************************************************
 #include "socket.h"
 
+/* FAM-GW change: every wait for the peer or for SEND_OK has a time limit, so a
+ * loose cable, a power dip or a slow peer cannot stall the main loop until the
+ * watchdog resets the board. wiz_millis() is in port/net_w5500_mqtt.c. */
+extern uint32_t wiz_millis(void);
+#define WIZ_WAIT_MS        1500u
+#define WIZ_EXPIRED(t0)    ((uint32_t)(wiz_millis() - (t0)) >= WIZ_WAIT_MS)
+
 //M20150401 : Typing Error
 //#define SOCK_ANY_PORT_NUM  0xC000;
 #define SOCK_ANY_PORT_NUM  0xC000
@@ -482,6 +489,8 @@ static int8_t connect_IO_6(uint8_t sn, uint8_t * addr, uint16_t port, uint8_t ad
     if (sock_io_mode & (1 << sn)) {
         return SOCK_BUSY;
     }
+    {
+    uint32_t t0 = wiz_millis();
     while (getSn_SR(sn) != SOCK_ESTABLISHED) {
         if (getSn_IR(sn) & Sn_IR_TIMEOUT) {
             setSn_IR(sn, Sn_IR_TIMEOUT);
@@ -491,6 +500,11 @@ static int8_t connect_IO_6(uint8_t sn, uint8_t * addr, uint16_t port, uint8_t ad
         if (getSn_SR(sn) == SOCK_CLOSED) {
             return SOCKERR_SOCKCLOSED;
         }
+        if (WIZ_EXPIRED(t0)) {
+            close(sn);
+            return SOCKERR_TIMEOUT;
+        }
+    }
     }
 
     return SOCK_OK;
@@ -507,11 +521,14 @@ int8_t disconnect(uint8_t sn) {
         if (sock_io_mode & (1 << sn)) {
             return SOCK_BUSY;
         }
+        {
+        uint32_t t0 = wiz_millis();
         while (getSn_SR(sn) != SOCK_CLOSED) {
-            if (getSn_IR(sn) & Sn_IR_TIMEOUT) {
+            if ((getSn_IR(sn) & Sn_IR_TIMEOUT) || WIZ_EXPIRED(t0)) {
                 close(sn);
                 return SOCKERR_TIMEOUT;
             }
+        }
         }
     }
     return SOCK_OK;
@@ -562,6 +579,7 @@ int32_t send(uint8_t sn, uint8_t * buf, uint16_t len) {
     if (len > freesize) {
         len = freesize;    // check size not to exceed MAX size.
     }
+    uint32_t t0 = wiz_millis();
     while (1) {
         freesize = (uint16_t)getSn_TX_FSR(sn);
         tmp = getSn_SR(sn);
@@ -577,6 +595,10 @@ int32_t send(uint8_t sn, uint8_t * buf, uint16_t len) {
         // if( sock_io_mode & (1<<sn) ) return SOCK_BUSY;  //TODO::need verify:LINAN 20250421
         if (len <= freesize) {
             break;
+        }
+        if (WIZ_EXPIRED(t0)) {
+            close(sn);
+            return SOCKERR_TIMEOUT;
         }
     }
     wiz_send_data(sn, buf, len);
@@ -598,6 +620,10 @@ int32_t send(uint8_t sn, uint8_t * buf, uint16_t len) {
             }
             if (sock_io_mode & (1 << sn)) {
                 return SOCK_BUSY;
+            }
+            if (WIZ_EXPIRED(t0)) {
+                close(sn);
+                return SOCKERR_TIMEOUT;
             }
         }
         setSn_IR(sn, Sn_IR_SENDOK);
@@ -905,11 +931,17 @@ static int32_t sendto_IO_6(uint8_t sn, uint8_t * buf, uint16_t len, uint8_t * ad
 #endif
     /* wait to process the command... */
     while (getSn_CR(sn));
+    uint32_t t0 = wiz_millis();
     while (1) {
         tmp = getSn_IR(sn);
         if (tmp & Sn_IR_SENDOK) {
             setSn_IR(sn, Sn_IR_SENDOK);
             break;
+        }
+        if (WIZ_EXPIRED(t0)) {
+            /* SEND_OK never came (link down, chip reset): give the socket back */
+            close(sn);
+            return SOCKERR_TIMEOUT;
         }
         //M:20131104
         //else if(tmp & Sn_IR_TIMEOUT) return SOCKERR_TIMEOUT;

@@ -397,8 +397,27 @@ int web_handle(const char *req, size_t len, char *out, size_t cap)
     }
     auth = header(req, hdr_end, "Authorization", &vl);
     snprintf(expect, sizeof expect, "%s:%s", APP_WEB_USER, s_cfg->admin_pass);
-    if (!auth || vl < 7u || strncmp(auth, "Basic ", 6) != 0 ||
-        b64decode(auth + 6, vl - 6u, cred, sizeof cred) == 0u || strcmp(cred, expect) != 0) {
+    cred[0] = '\0';
+    if (auth && vl >= 7u && strncmp(auth, "Basic ", 6) == 0 &&
+        b64decode(auth + 6, vl - 6u, cred, sizeof cred) == 0u) {
+        cred[0] = '\0';                        /* bad base64: nothing usable */
+    }
+    if (!auth || cred[0] == '\0' || strcmp(cred, expect) != 0) {
+        if (auth) {
+            /* say why on the debug log, without printing the password */
+            const char *colon = strchr(cred, ':');
+            size_t ul = colon ? (size_t)(colon - cred) : strlen(cred), i = 0;
+            const char *pw = colon ? colon + 1 : "";
+            const char *want = s_cfg->admin_pass;
+            while (pw[i] != '\0' && pw[i] == want[i]) i++;
+            if (cred[0] == '\0') {
+                bio_log("web login refused: unreadable Authorization header (%u bytes)\r\n", (unsigned)vl);
+            } else {
+                bio_log("web login refused: user '%.*s', password %u chars, %u match the expected %u\r\n",
+                        (int)(ul > 20u ? 20u : ul), cred, (unsigned)strlen(pw), (unsigned)i,
+                        (unsigned)strlen(want));
+            }
+        }
         if (auth && ++s_fails >= APP_WEB_MAX_FAILS) {
             s_locked = true;
             s_lock_start = now;

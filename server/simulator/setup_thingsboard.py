@@ -15,6 +15,8 @@ import argparse, json, os, sys, time, uuid
 from pathlib import Path
 import requests
 
+import site_config
+
 HERE = Path(__file__).resolve().parent
 TOKEN_FILE = HERE / ".gateway_token"
 PROFILE = "FAM-GW"
@@ -120,6 +122,46 @@ SOUND_CSS = """
 """
 
 
+ACTIONS_DIR = HERE / "dashboard_actions"
+ADMIN_ONLY = "return widgetContext.currentUser && widgetContext.currentUser.authority === 'TENANT_ADMIN';"
+
+
+def _action(aid, name, icon, js, html=None):
+    a = {"id": aid, "name": name, "icon": icon, "type": "customPretty" if html else "custom",
+         "customFunction": (ACTIONS_DIR / js).read_text(encoding="utf-8"),
+         "useShowWidgetActionFunction": True, "showWidgetActionFunction": ADMIN_ONLY}
+    if html:
+        a.update({"customHtml": (ACTIONS_DIR / html).read_text(encoding="utf-8"),
+                  "customCss": (ACTIONS_DIR / "building.css").read_text(encoding="utf-8"),
+                  "customResources": []})
+    return a
+
+
+def apply_site(dash, site):
+    """Company name and map centre from site.json; building add/edit/delete dialogs (admin only)."""
+    company = site["company_fa"]
+    dash["title"] = site_config.dashboard_title(site)
+    for w in dash["configuration"]["widgets"].values():
+        c = w["config"]
+        if "maps" in w.get("typeFullFqn", ""):
+            c["title"] = f"نقشه ساختمان‌های {company}"
+            c["settings"]["defaultCenterPosition"] = [site["map_center_lat"], site["map_center_lon"]]
+            c["settings"]["defaultZoomLevel"] = site["map_zoom"]
+            c["actions"] = {}                                  # template leftovers pointed to missing states
+        if w.get("typeFullFqn") == "system.cards.entities_table":
+            add = _action("5c1f0a6e-1b7e-4c55-9a51-6a1f2e3b4c01", "افزودن ساختمان", "add",
+                          "add_building.js", "add_building.html")
+            add["customHtml"] = add["customHtml"].replace("__PREFIX__", site["code_prefix"])
+            c["actions"] = {
+                "headerButton": [add],
+                "actionCellButton": [
+                    _action("5c1f0a6e-1b7e-4c55-9a51-6a1f2e3b4c02", "ویرایش ساختمان", "edit",
+                            "edit_building.js", "edit_building.html"),
+                    _action("5c1f0a6e-1b7e-4c55-9a51-6a1f2e3b4c03", "حذف ساختمان", "delete", "delete_building.js"),
+                ],
+            }
+
+
 def sound_widget(tb):
     """Widget type that sounds a siren while a fire alarm is not acknowledged (widget_alarm_sound.js)."""
     descriptor = {
@@ -150,6 +192,8 @@ def main():
                     help="do not create the FAM-Simulator gateway (company servers)")
     a = ap.parse_args()
     tb = TB(a.url)
+    site = site_config.load()
+    print(f"     company: {site['company_fa']}  (settings: {site_config.path()})")
     print("1/4 Logging in ...")
     tb.login(os.environ.get("TB_USER", "tenant@thingsboard.org"), os.environ.get("TB_PASS", "tenant"))
 
@@ -182,7 +226,8 @@ def main():
         print("4/4 Dashboard ...")
         sound_widget(tb)
         dash = json.loads(dash_file.read_text(encoding="utf-8"))
-        old = tb.find("/api/tenant/dashboards", dash["title"])
+        apply_site(dash, site)
+        old = site_config.find_dashboard(tb)        # found by its prefix, whatever the company name
         if old:
             dash["id"] = old["id"]
             dash["version"] = tb.get(f"/api/dashboard/{old['id']['id']}").get("version")
@@ -198,8 +243,9 @@ def main():
                                           "label": "Real FAM-GW board"})
             # placeholder building data so the board shows in the table and on the map
             tb.post(f"/api/plugins/telemetry/DEVICE/{dev['id']['id']}/attributes/SERVER_SCOPE",
-                    {"name_fa": f"ساختمان آزمایشی {code}", "county": "تهران",
-                     "latitude": 35.7000, "longitude": 51.4000, "panel_brand": "-", "zones": 0})
+                    {"name_fa": f"ساختمان {code}", "county": "-",
+                     "latitude": site["map_center_lat"], "longitude": site["map_center_lon"],
+                     "panel_brand": "-", "zones": 0})
         cred = tb.get(f"/api/device/{dev['id']['id']}/credentials")
         print(f"Device {code}: access token = {cred['credentialsId']}")
 

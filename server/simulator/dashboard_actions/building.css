@@ -1,0 +1,9 @@
+.fam-dlg { font-family: Tahoma, sans-serif; min-width: 520px; }
+.fam-dlg .mat-mdc-dialog-content { padding-top: 12px; }
+.fam-dlg .gap-2 { gap: 8px; }
+.fam-dlg .fam-narrow { width: 110px; }
+.fam-dlg .fam-hint { font-size: 12px; color: #666; margin: -4px 0 8px; }
+.fam-dlg .fam-err { color: #c62828; font-weight: bold; margin: 4px 0; }
+.fam-dlg .fam-tbl { border-collapse: collapse; margin: 8px 0; }
+.fam-dlg .fam-tbl td { border: 1px solid #ddd; padding: 6px 12px; }
+.fam-dlg .fam-tbl td:first-child { background: #f5f5f5; }

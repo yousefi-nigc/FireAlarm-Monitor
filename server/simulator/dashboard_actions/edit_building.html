@@ -1,0 +1,51 @@
+<div dir="rtl" class="fam-dlg">
+  <mat-toolbar color="primary">
+    <h2>ویرایش ساختمان <span dir="ltr">{{ code }}</span></h2>
+    <span class="flex-1"></span>
+    <button mat-icon-button (click)="cancel()" type="button"><mat-icon class="material-icons">close</mat-icon></button>
+  </mat-toolbar>
+  <mat-progress-bar color="warn" mode="indeterminate" *ngIf="isLoading$ | async"></mat-progress-bar>
+
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <div mat-dialog-content class="flex flex-col">
+      <mat-form-field class="mat-block">
+        <mat-label>نام ساختمان</mat-label>
+        <input matInput formControlName="name_fa" required>
+        <mat-error *ngIf="form.get('name_fa').invalid">نام ساختمان لازم است</mat-error>
+      </mat-form-field>
+      <div class="flex flex-row gap-2">
+        <mat-form-field class="mat-block flex-1"><mat-label>شهرستان</mat-label><input matInput formControlName="county"></mat-form-field>
+        <mat-form-field class="mat-block flex-1"><mat-label>برند / مدل پنل</mat-label><input matInput formControlName="panel_brand"></mat-form-field>
+        <mat-form-field class="mat-block fam-narrow"><mat-label>تعداد زون</mat-label><input matInput type="number" formControlName="zones" dir="ltr"></mat-form-field>
+      </div>
+      <mat-form-field class="mat-block"><mat-label>آدرس</mat-label><input matInput formControlName="address"></mat-form-field>
+      <div class="flex flex-row gap-2">
+        <mat-form-field class="mat-block flex-1"><mat-label>مسئول ساختمان</mat-label><input matInput formControlName="contact"></mat-form-field>
+        <mat-form-field class="mat-block flex-1"><mat-label>تلفن</mat-label><input matInput formControlName="phone" dir="ltr"></mat-form-field>
+      </div>
+      <div class="flex flex-row gap-2">
+        <mat-form-field class="mat-block flex-1">
+          <mat-label>عرض جغرافیایی (Latitude)</mat-label>
+          <input matInput type="number" step="any" formControlName="latitude" dir="ltr">
+          <mat-error>بین 24 و 40</mat-error>
+        </mat-form-field>
+        <mat-form-field class="mat-block flex-1">
+          <mat-label>طول جغرافیایی (Longitude)</mat-label>
+          <input matInput type="number" step="any" formControlName="longitude" dir="ltr">
+          <mat-error>بین 43 و 64</mat-error>
+        </mat-form-field>
+      </div>
+      <div *ngIf="token" class="fam-tbl-wrap">
+        <table class="fam-tbl"><tr><td>Access Token</td><td dir="ltr"><b>{{ token }}</b></td></tr></table>
+      </div>
+      <div class="fam-err" *ngIf="error">{{ error }}</div>
+    </div>
+    <div mat-dialog-actions class="flex flex-row justify-end">
+      <button mat-button type="button" *ngIf="!token" (click)="showToken()">نمایش Token</button>
+      <button mat-button type="button" *ngIf="token" (click)="copy()">کپی Token</button>
+      <span class="flex-1"></span>
+      <button mat-button type="button" (click)="cancel()">انصراف</button>
+      <button mat-raised-button color="primary" type="submit" [disabled]="(isLoading$ | async)">ذخیره</button>
+    </div>
+  </form>
+</div>

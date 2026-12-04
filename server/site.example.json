@@ -1,0 +1,8 @@
+{
+  "_help": "Company settings. Copy to site.json (same folder), edit with Notepad, save as UTF-8. Used by install-all.ps1 / setup_thingsboard.py.",
+  "company_fa": "شرکت گاز استان تهران",
+  "code_prefix": "TEH",
+  "map_center_lat": 35.70,
+  "map_center_lon": 51.40,
+  "map_zoom": 9
+}

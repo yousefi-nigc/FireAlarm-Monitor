@@ -25,6 +25,19 @@ $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Run PowerShell as administrator (right-click > Run as administrator).'
 }
+# Company settings (name on the dashboard, building code prefix, map centre)
+$site = Join-Path (Split-Path $PSScriptRoot) 'site.json'
+if (-not (Test-Path $site)) {
+    Copy-Item (Join-Path (Split-Path $PSScriptRoot) 'site.example.json') $site
+    Start-Process notepad.exe $site
+    Write-Host ''
+    Write-Host "  First fill in the company settings in Notepad (just opened): $site" -ForegroundColor Yellow
+    Write-Host '  company_fa = company name in Persian, code_prefix = building code prefix (e.g. KHZ),'
+    Write-Host '  map_center_lat / map_center_lon = centre of the company area. Save (UTF-8), then run install-all.ps1 again.'
+    exit 1
+}
+try { $siteCfg = Get-Content $site -Raw -Encoding UTF8 | ConvertFrom-Json } catch { throw "site.json is not valid JSON: $($_.Exception.Message)" }
+Write-Host "  Company settings: $site (code prefix $($siteCfg.code_prefix))"
 if (-not $BackupDestination) {
     $d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='D:' AND DriveType=3" -ErrorAction SilentlyContinue
     $BackupDestination = if ($d) { 'D:\FAM-Backup' } else { 'C:\FAM-Backup' }

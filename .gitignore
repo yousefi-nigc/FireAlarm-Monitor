@@ -60,3 +60,6 @@ hardware/proto/__pycache__/
 
 # CA of a local server PC (server/windows/setup-tls.ps1)
 firmware/app/fam_ca_cert_local.h
+
+# company settings of one installation (server/site.example.json is the template)
+server/site.json

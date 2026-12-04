@@ -22,10 +22,10 @@ import sys
 
 import requests
 
+import site_config
 from setup_thingsboard import PROFILE, TB
 
-CUSTOMER = "اتاق کنترل"
-DASHBOARD = "پایش پنل‌های اعلام حریق — گاز استان تهران"
+CUSTOMER = site_config.CONTROL_ROOM
 
 
 def all_pages(tb, path, **params):
@@ -47,7 +47,7 @@ def customer(tb, create=True):
 
 
 def dashboard(tb):
-    return tb.find("/api/tenant/dashboards", DASHBOARD)
+    return site_config.find_dashboard(tb)
 
 
 def sync(tb, quiet=False):

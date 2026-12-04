@@ -1,0 +1,68 @@
+<div dir="rtl" class="fam-dlg">
+  <mat-toolbar color="primary">
+    <h2>{{ step === 'form' ? 'افزودن ساختمان' : 'ساختمان ' + code + ' ساخته شد' }}</h2>
+    <span class="flex-1"></span>
+    <button mat-icon-button (click)="cancel()" type="button"><mat-icon class="material-icons">close</mat-icon></button>
+  </mat-toolbar>
+  <mat-progress-bar color="warn" mode="indeterminate" *ngIf="isLoading$ | async"></mat-progress-bar>
+
+  <form *ngIf="step === 'form'" [formGroup]="form" (ngSubmit)="save()">
+    <div mat-dialog-content class="flex flex-col">
+      <mat-form-field class="mat-block">
+        <mat-label>کد ساختمان (همان کدی که روی برد وارد می‌شود)</mat-label>
+        <input matInput formControlName="code" dir="ltr" placeholder="مثلاً __PREFIX__-012" required>
+        <mat-error *ngIf="form.get('code').invalid">۱ تا ۱۵ حرف لاتین، عدد، - یا _</mat-error>
+      </mat-form-field>
+      <mat-form-field class="mat-block">
+        <mat-label>نام ساختمان</mat-label>
+        <input matInput formControlName="name_fa" required>
+        <mat-error *ngIf="form.get('name_fa').invalid">نام ساختمان لازم است</mat-error>
+      </mat-form-field>
+      <div class="flex flex-row gap-2">
+        <mat-form-field class="mat-block flex-1"><mat-label>شهرستان</mat-label><input matInput formControlName="county"></mat-form-field>
+        <mat-form-field class="mat-block flex-1"><mat-label>برند / مدل پنل</mat-label><input matInput formControlName="panel_brand"></mat-form-field>
+        <mat-form-field class="mat-block fam-narrow"><mat-label>تعداد زون</mat-label><input matInput type="number" formControlName="zones" dir="ltr"></mat-form-field>
+      </div>
+      <mat-form-field class="mat-block"><mat-label>آدرس</mat-label><input matInput formControlName="address"></mat-form-field>
+      <div class="flex flex-row gap-2">
+        <mat-form-field class="mat-block flex-1"><mat-label>مسئول ساختمان</mat-label><input matInput formControlName="contact"></mat-form-field>
+        <mat-form-field class="mat-block flex-1"><mat-label>تلفن</mat-label><input matInput formControlName="phone" dir="ltr"></mat-form-field>
+      </div>
+      <div class="flex flex-row gap-2">
+        <mat-form-field class="mat-block flex-1">
+          <mat-label>عرض جغرافیایی (Latitude)</mat-label>
+          <input matInput type="number" step="any" formControlName="latitude" dir="ltr" placeholder="35.6892">
+          <mat-error>بین 24 و 40</mat-error>
+        </mat-form-field>
+        <mat-form-field class="mat-block flex-1">
+          <mat-label>طول جغرافیایی (Longitude)</mat-label>
+          <input matInput type="number" step="any" formControlName="longitude" dir="ltr" placeholder="51.3890">
+          <mat-error>بین 43 و 64</mat-error>
+        </mat-form-field>
+      </div>
+      <div class="fam-hint">مختصات را در محل با گوشی بگیرید (Google Maps یا نشان: لمس طولانی روی نقشه).</div>
+      <div class="fam-err" *ngIf="error">{{ error }}</div>
+    </div>
+    <div mat-dialog-actions class="flex flex-row justify-end">
+      <button mat-button type="button" (click)="cancel()">انصراف</button>
+      <button mat-raised-button color="primary" type="submit" [disabled]="(isLoading$ | async)">ذخیره</button>
+    </div>
+  </form>
+
+  <div *ngIf="step === 'done'">
+    <div mat-dialog-content class="flex flex-col">
+      <p>در صفحه وب برد (<span dir="ltr">http://IP-برد</span>، کاربر admin) این‌ها را وارد کنید:</p>
+      <table class="fam-tbl">
+        <tr><td>کد ساختمان</td><td dir="ltr">{{ code }}</td></tr>
+        <tr><td>پورت MQTT</td><td dir="ltr">8883</td></tr>
+        <tr><td>اتصال رمزنگاری‌شده TLS</td><td>تیک بخورد</td></tr>
+        <tr><td>Access Token</td><td dir="ltr"><b>{{ token }}</b></td></tr>
+      </table>
+      <p class="fam-hint">IP سرور: همان آدرسی که این صفحه را با آن باز کرده‌اید. Token بعداً هم از دکمه ویرایش ساختمان دیده می‌شود.</p>
+    </div>
+    <div mat-dialog-actions class="flex flex-row justify-end">
+      <button mat-button type="button" (click)="copy()">کپی Token</button>
+      <button mat-raised-button color="primary" type="button" (click)="cancel()">بستن</button>
+    </div>
+  </div>
+</div>

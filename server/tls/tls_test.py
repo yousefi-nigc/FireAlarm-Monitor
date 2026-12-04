@@ -50,7 +50,9 @@ def main():
                   f"{dict(x[0] for x in cert['subject'])['commonName']}")
 
     # 2. a wrong CA must be rejected
-    bad = ssl.create_default_context()           # system CAs only, not ours
+    # public CAs only (certifi, as browsers ship them); not the Windows store, which may hold ours
+    import certifi
+    bad = ssl.create_default_context(cafile=certifi.where())
     try:
         with socket.create_connection((a.host, a.port), timeout=10) as raw:
             bad.wrap_socket(raw, server_hostname=NAME)
@@ -62,7 +64,7 @@ def main():
     token = a.token
     if not token:
         import requests
-        u = "http://localhost:8080"
+        u = os.environ.get("TB_URL", "http://localhost:8080")
         r = requests.post(u + "/api/auth/login", json={"username": os.environ.get("TB_USER", "tenant@thingsboard.org"),
                                                        "password": os.environ.get("TB_PASS", "tenant")})
         h = {"X-Authorization": "Bearer " + r.json()["token"]}

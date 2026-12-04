@@ -103,7 +103,7 @@ class TB:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default="http://localhost:8080")
+    ap.add_argument("--url", default=os.environ.get("TB_URL", "http://localhost:8080"))
     ap.add_argument("--device", action="append", default=[], metavar="CODE",
                     help="also create a device for a real board (e.g. TEH-001) and print its token")
     a = ap.parse_args()
@@ -156,6 +156,11 @@ def main():
                      "latitude": 35.7000, "longitude": 51.4000, "panel_brand": "-", "zones": 0})
         cred = tb.get(f"/api/device/{dev['id']['id']}/credentials")
         print(f"Device {code}: access token = {cred['credentialsId']}")
+
+    # control-room operators (control_room.py) see only devices given to their customer
+    import control_room
+    if control_room.customer(tb, create=False):
+        control_room.sync(tb)
     print("Done.")
 
 

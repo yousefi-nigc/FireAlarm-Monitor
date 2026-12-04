@@ -72,7 +72,7 @@ def synthetic_image(size=50 * 1024):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default="http://localhost:8080")
+    ap.add_argument("--url", default=os.environ.get("TB_URL", "http://localhost:8080"))
     ap.add_argument("--mqtt", default="localhost")
     ap.add_argument("--bin", help="firmware image (default: synthetic)")
     ap.add_argument("--version", default=time.strftime("0.1.%H%M%S-test"))

@@ -26,6 +26,7 @@ param(
     [switch]$Yes                     # do not ask for confirmation
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'fam-common.ps1')
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -95,13 +96,9 @@ try {
 
     Write-Step '5/5' 'Starting ThingsBoard (1-3 minutes)'
     Start-Service thingsboard
-    $t0 = Get-Date; $up = $false
-    while (-not $up -and ((Get-Date) - $t0).TotalSeconds -lt 600) {
-        Start-Sleep 10
-        try { Invoke-WebRequest 'http://localhost:8080/login' -UseBasicParsing -TimeoutSec 5 | Out-Null; $up = $true } catch { }
-    }
-    if (-not $up) { throw 'ThingsBoard did not come back within 10 minutes; see its logs folder.' }
-    Write-Ok 'running on http://localhost:8080'
+    $tbBase = Wait-Tb 600
+    if (-not $tbBase) { throw 'ThingsBoard did not come back within 10 minutes; see its logs folder.' }
+    Write-Ok "running on $tbBase"
     Write-Host ''
     Write-Host '  Restore finished. Sign in with the passwords that were valid when the backup was made.'
     Write-Host ''

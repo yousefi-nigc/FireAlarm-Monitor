@@ -20,6 +20,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'fam-common.ps1')
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -178,7 +179,12 @@ if (Get-Service 'thingsboard' -ErrorAction SilentlyContinue) {
 
 # ---------------------------------------------------------------- 5 firewall
 Write-Step '5/8' 'Firewall: web 8080 and MQTT 1883 from the local network only'
-foreach ($r in @(@{Name='FAM ThingsBoard web 8080'; Port=8080}, @{Name='FAM ThingsBoard MQTT 1883'; Port=1883})) {
+$rules = @(@{Name='FAM ThingsBoard web 8080'; Port=8080})
+# after harden.ps1 plain MQTT is for this PC only: no network rule for 1883 then
+if ([IO.File]::ReadAllText((Join-Path $TbDir 'conf\thingsboard.yml')) -notmatch '\$\{MQTT_BIND_ADDRESS:127\.0\.0\.1\}') {
+    $rules += @{Name='FAM ThingsBoard MQTT 1883'; Port=1883}
+}
+foreach ($r in $rules) {
     if (-not (Get-NetFirewallRule -DisplayName $r.Name -ErrorAction SilentlyContinue)) {
         New-NetFirewallRule -DisplayName $r.Name -Direction Inbound -Protocol TCP -LocalPort $r.Port `
             -RemoteAddress LocalSubnet -Action Allow -Profile Any | Out-Null
@@ -212,24 +218,15 @@ try {
     }
     throw 'ThingsBoard service did not start (see the lines above)'
 }
-$t0 = Get-Date; $up = $false
-while (-not $up -and ((Get-Date) - $t0).TotalSeconds -lt 600) {
-    Start-Sleep 10
-    try { Invoke-WebRequest 'http://localhost:8080/login' -UseBasicParsing -TimeoutSec 5 | Out-Null; $up = $true } catch { }
-}
-if (-not $up) { throw "ThingsBoard did not answer on port 8080 within 10 minutes; see $TbDir\logs" }
-Write-Ok 'running on http://localhost:8080'
+$tbBase = Wait-Tb 600
+if (-not $tbBase) { throw "ThingsBoard did not answer on port 8080 within 10 minutes; see $TbDir\logs" }
+Write-Ok "running on $tbBase"
 
 # ---------------------------------------------------------------- 7 profile, dashboard, device
 Write-Step '7/8' "Alarm rules, dashboard and device $Device"
 $r = Invoke-Native { python -m pip install --quiet --disable-pip-version-check paho-mqtt==2.1.0 requests }
 if ($LASTEXITCODE -ne 0) { throw "pip install failed (internet access to pypi.org needed):`n$($r -join "`n")" }
-# ThingsBoard login for the Python helpers: the password saved by harden.ps1, if any
-$loginsFile = 'C:\ProgramData\FireAlarm-Monitor\thingsboard_logins.txt'
-if (Test-Path $loginsFile) {
-    $l = Get-Content $loginsFile | Where-Object { $_ -like 'tenant@thingsboard.org *' } | Select-Object -First 1
-    if ($l) { $env:TB_USER = 'tenant@thingsboard.org'; $env:TB_PASS = ($l -split '\s+', 2)[1].Trim() }
-}
+Set-TbPythonEnv $tbBase     # address, our CA if https, password saved by harden.ps1
 $setup = Join-Path $Project 'server\simulator\setup_thingsboard.py'
 $out = Invoke-Native { python -X utf8 $setup --device $Device }
 $out | ForEach-Object { Write-Host "    $_" }
@@ -243,12 +240,14 @@ $ips = Get-NetIPAddress -AddressFamily IPv4 |
     Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and $_.PrefixOrigin -ne 'WellKnown' } |
     Select-Object -ExpandProperty IPAddress
 Write-Host ''
-Write-Host '  Dashboard (on this laptop):  http://localhost:8080'
-Write-Host '  Login:                       tenant@thingsboard.org  /  tenant   (demo password until harden.ps1 changes it)'
+Write-Host "  Dashboard (on this laptop):  $tbBase"
+if (Test-Path $FamLoginsFile) { Write-Host "  Login:                       tenant@thingsboard.org  (password in $FamLoginsFile)" }
+else { Write-Host '  Login:                       tenant@thingsboard.org  /  tenant   (demo password until harden.ps1 changes it)' }
 Write-Host "  This laptop's IP address(es): $($ips -join ', ')"
 Write-Host ''
 Write-Host "  On the board's web page (http://<board IP>, user admin) enter:" -ForegroundColor Yellow
 Write-Host "    Building code : $Device"
 Write-Host "    Server IP     : the laptop IP above that starts like the board's (e.g. 192.168.1.x)"
-Write-Host '    Server port   : 1883,  TLS: off'
+$tlsOn = [IO.File]::ReadAllText((Join-Path $TbDir 'conf\thingsboard.yml')) -match '\$\{MQTT_SSL_ENABLED:true\}'
+if ($tlsOn) { Write-Host '    Server port   : 8883,  TLS: on' } else { Write-Host '    Server port   : 1883,  TLS: off' }
 Write-Host "    Access Token  : $token"

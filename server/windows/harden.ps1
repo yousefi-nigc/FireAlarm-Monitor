@@ -16,6 +16,7 @@
   Safe to run again.
 #>
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'fam-common.ps1')
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -25,7 +26,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 $TbDir      = 'C:\Program Files (x86)\thingsboard'
 $SecretDir  = 'C:\ProgramData\FireAlarm-Monitor'
 $LoginsFile = Join-Path $SecretDir 'thingsboard_logins.txt'
-$Base       = 'http://localhost:8080'
+$Base       = $null     # set below: http or https
 $Tenant     = 'tenant@thingsboard.org'
 $Sysadmin   = 'sysadmin@thingsboard.org'
 
@@ -67,8 +68,8 @@ function Invoke-Tb($method, $path, $token, $body) {
     return Invoke-RestMethod "$Base$path" -Method $method -Headers $h
 }
 
-try { Invoke-WebRequest "$Base/login" -UseBasicParsing -TimeoutSec 10 | Out-Null }
-catch { throw "ThingsBoard does not answer on $Base; is the service running?" }
+$Base = Get-TbBase
+if (-not $Base) { throw 'ThingsBoard does not answer on port 8080; is the service running?' }
 
 # ---------------------------------------------------------------- 1 passwords
 Write-Step '1/3' 'New passwords for the ThingsBoard accounts'
@@ -128,12 +129,7 @@ if ($t2 -ne $t) {
     [IO.File]::WriteAllText($yml, $t2, (New-Object Text.UTF8Encoding $false))
     Write-Ok 'thingsboard.yml updated; restarting ThingsBoard (1-3 minutes)'
     Restart-Service thingsboard
-    $t0 = Get-Date; $up = $false
-    while (-not $up -and ((Get-Date) - $t0).TotalSeconds -lt 600) {
-        Start-Sleep 10
-        try { Invoke-WebRequest "$Base/login" -UseBasicParsing -TimeoutSec 5 | Out-Null; $up = $true } catch { }
-    }
-    if (-not $up) { throw 'ThingsBoard did not come back within 10 minutes; see its logs folder.' }
+    if (-not (Wait-Tb 600)) { throw 'ThingsBoard did not come back within 10 minutes; see its logs folder.' }
 } else {
     Write-Ok 'already set'
 }

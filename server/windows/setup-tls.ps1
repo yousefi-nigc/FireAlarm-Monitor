@@ -16,6 +16,7 @@
 #>
 param([string]$Device = 'TEH-LAB')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'fam-common.ps1')
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -129,9 +130,7 @@ while (-not $up -and ((Get-Date) - $t0).TotalSeconds -lt 600) {
     Start-Sleep 10
     $tc = New-Object Net.Sockets.TcpClient
     try { $tc.Connect('127.0.0.1', 8883); $up = $true } catch { } finally { $tc.Close() }
-    if ($up) {      # the web API (used by the check below) comes up after MQTT
-        try { Invoke-WebRequest 'http://localhost:8080/login' -UseBasicParsing -TimeoutSec 5 | Out-Null } catch { $up = $false }
-    }
+    if ($up) { $up = [bool](Get-TbBase) }     # the web API (used by the check below) comes up after MQTT
 }
 if (-not $up) {
     Get-Content (Join-Path $TbDir 'logs\thingsboard.log') -Tail 20 | ForEach-Object { Write-Host "    $_" }
@@ -153,12 +152,7 @@ $hdr = Join-Path $Project 'firmware\app\fam_ca_cert_local.h'
 Write-Ok "written: firmware\app\fam_ca_cert_local.h"
 
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-# ThingsBoard login for the Python helpers: the password saved by harden.ps1, if any
-$loginsFile = 'C:\ProgramData\FireAlarm-Monitor\thingsboard_logins.txt'
-if (Test-Path $loginsFile) {
-    $l = Get-Content $loginsFile | Where-Object { $_ -like 'tenant@thingsboard.org *' } | Select-Object -First 1
-    if ($l) { $env:TB_USER = 'tenant@thingsboard.org'; $env:TB_PASS = ($l -split '\s+', 2)[1].Trim() }
-}
+Set-TbPythonEnv (Get-TbBase)     # address, our CA if https, password saved by harden.ps1
 $out = Invoke-Native { python -X utf8 (Join-Path $Project 'server\tls\tls_test.py') --ca (Join-Path $Dir 'ca.pem') --device $Device }
 $out | ForEach-Object { Write-Host "    $_" }
 if ($LASTEXITCODE -ne 0) { throw 'TLS check failed (lines above).' }

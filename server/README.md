@@ -38,6 +38,32 @@ powershell -ExecutionPolicy Bypass -File server\windows\harden.ps1
 می‌خوانند)، داده‌های نمایشی ThingsBoard (Customer A/B/C، دستگاه‌ها و داشبورد Thermostats) را پاک می‌کند، و MQTT بدون
 رمزنگاری (1883) را فقط برای خود همین کامپیوتر (شبیه‌ساز) باز می‌گذارد؛ بردها فقط با TLS (8883) وصل می‌شوند.
 
+### حساب اپراتورهای اتاق کنترل
+
+```
+powershell -ExecutionPolicy Bypass -File server\windows\operators.ps1 -Add op1@fam.local -Name "Ali Ahmadi"
+powershell -ExecutionPolicy Bypass -File server\windows\operators.ps1 -List
+powershell -ExecutionPolicy Bypass -File server\windows\operators.ps1 -Remove op1@fam.local
+```
+
+اپراتورها کاربران مشتری «اتاق کنترل» هستند: با ورود، مستقیم داشبورد را می‌بینند و می‌توانند هشدارها را تأیید (Ack) یا
+پاک کنند، ولی دستگاه، قواعد هشدار و تنظیمات را نه می‌بینند و نه تغییر می‌دهند. ایمیل فقط نام کاربری است (ایمیلی
+فرستاده نمی‌شود)؛ رمز یک بار نمایش داده می‌شود. همه دستگاه‌های FAM-GW و داشبورد خودکار به اتاق کنترل داده می‌شوند
+(`-Sync`؛ `setup_thingsboard.py` هم بعد از ساخت دستگاه این کار را می‌کند). هشدارهایی که **پیش از** ساخت اتاق کنترل
+ایجاد شده‌اند برای اپراتور دیده نمی‌شوند؛ هشدارهای بعدی دیده می‌شوند.
+
+### HTTPS برای داشبورد
+
+```
+powershell -ExecutionPolicy Bypass -File server\windows\setup-https.ps1
+```
+
+بعد از `setup-tls.ps1`: ThingsBoard روی همان پورت 8080 با **https** کار می‌کند (همان گواهی `fam-server`)، CA در
+گواهی‌های مورد اعتماد همین کامپیوتر نصب می‌شود و یک نسخه برای کامپیوترهای اپراتورها در
+`C:\Users\Public\Documents\FAM-CA.crt` گذاشته می‌شود (روی هر کامپیوتر اپراتور یک بار: دوبار کلیک ← Install Certificate ←
+Local Machine ← Trusted Root Certification Authorities). آدرس: `https://<IP سرور>:8080`. همه اسکریپت‌ها هر دو حالت
+http و https را خودشان تشخیص می‌دهند (`fam-common.ps1`).
+
 ### پشتیبان‌گیری خودکار
 
 ```

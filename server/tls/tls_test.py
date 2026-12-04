@@ -2,7 +2,7 @@
 TLS 1.2, cipher ECDHE-ECDSA-AES128-GCM-SHA256, server name "fam-server" verified
 against our CA (ca.pem). Then publishes one telemetry value over TLS.
 
-  python tls_test.py [--host localhost] [--token DEVICE_TOKEN]
+  python tls_test.py [--host localhost] [--token DEVICE_TOKEN | --device NAME] [--ca ca.pem]
 """
 import argparse
 import json
@@ -19,8 +19,11 @@ CIPHER = "ECDHE-ECDSA-AES128-GCM-SHA256"
 NAME = "fam-server"
 
 
+CA_FILE = os.path.join(HERE, "ca.pem")
+
+
 def context():
-    ctx = ssl.create_default_context(cafile=os.path.join(HERE, "ca.pem"))
+    ctx = ssl.create_default_context(cafile=CA_FILE)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.maximum_version = ssl.TLSVersion.TLSv1_2
     ctx.set_ciphers(CIPHER)
@@ -31,8 +34,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="localhost")
     ap.add_argument("--port", type=int, default=8883)
-    ap.add_argument("--token", help="device access token (default: TEH-OTA via REST)")
+    ap.add_argument("--token", help="device access token (default: --device via REST)")
+    ap.add_argument("--device", default="TEH-OTA", help="device whose token is looked up (default TEH-OTA)")
+    ap.add_argument("--ca", help="CA certificate to trust (default: ca.pem next to this script)")
     a = ap.parse_args()
+    if a.ca:
+        global CA_FILE
+        CA_FILE = a.ca
 
     # 1. handshake exactly like the board
     with socket.create_connection((a.host, a.port), timeout=10) as raw:
@@ -58,8 +66,8 @@ def main():
         r = requests.post(u + "/api/auth/login", json={"username": "tenant@thingsboard.org", "password": "tenant"})
         h = {"X-Authorization": "Bearer " + r.json()["token"]}
         d = [x for x in requests.get(u + "/api/tenant/devices", headers=h,
-                                     params={"pageSize": 10, "page": 0, "textSearch": "TEH-OTA"}).json()["data"]
-             if x["name"] == "TEH-OTA"][0]
+                                     params={"pageSize": 10, "page": 0, "textSearch": a.device}).json()["data"]
+             if x["name"] == a.device][0]
         token = requests.get(u + f"/api/device/{d['id']['id']}/credentials", headers=h).json()["credentialsId"]
     done = {"rc": None}
     c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="tls-test")

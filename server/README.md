@@ -114,7 +114,19 @@ python simulator\ota_test.py --bin ..\firmware\cubemx\Projects\MDK-ARM\FAM-GW\FA
 
 ThingsBoard علاوه بر 1883، **MQTT روی TLS** را روی پورت **8883** دارد.
 
-**ساخت گواهی‌ها** (یک بار؛ در Git Bash):
+**روی ویندوز (نصب بدون Docker) — پیشنهادی:** در PowerShell با **Run as administrator**:
+
+```
+powershell -ExecutionPolicy Bypass -File server\windows\setup-tls.ps1
+```
+
+CA خصوصی و گواهی `fam-server` را با OpenSSL خود Git می‌سازد (کلیدها فقط در
+`C:\ProgramData\FireAlarm-Monitor\tls`، فقط مدیر)، TLS را در ThingsBoard روشن می‌کند (پورت 8883، Firewall فقط شبکه
+محلی)، فایل `firmware/app/fam_ca_cert_local.h` را می‌سازد (در Git نیست؛ فریموری که روی همین کامپیوتر Build شود به این
+CA اعتماد می‌کند — در لاگ برد: `TLS: trusting the CA of the server PC ...`) و با `tls_test.py` اتصال را مثل برد
+آزمایش می‌کند. بعد: Rebuild در Keil، و در صفحه وب برد پورت 8883 و تیک TLS. از `ca.key` یک نسخه امن و آفلاین نگه دارید.
+
+**ساخت گواهی‌ها با Git Bash** (روش قدیمی، برای سرور Docker):
 
 ```
 cd G:\FireAlarm-Monitor\server\tls

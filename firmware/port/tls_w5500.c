@@ -124,6 +124,11 @@ static bool global_init(void)
     if (r != 0) { bio_log("TLS: random generator failed (-0x%04X)\r\n", -r); return false; }
     r = mbedtls_x509_crt_parse(&s_ca, (const unsigned char *)fam_ca_cert_pem, sizeof fam_ca_cert_pem);
     if (r != 0) { bio_log("TLS: CA certificate invalid (-0x%04X)\r\n", -r); return false; }
+#ifdef FAM_CA_IS_LOCAL
+    bio_log("TLS: trusting the CA of the server PC this firmware was built on\r\n");
+#else
+    bio_log("TLS: trusting the project CA (server/tls/ca.pem)\r\n");
+#endif
     r = mbedtls_ssl_config_defaults(&s_conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM,
                                     MBEDTLS_SSL_PRESET_DEFAULT);
     if (r != 0) return false;

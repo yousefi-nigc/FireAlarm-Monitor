@@ -57,3 +57,6 @@ server/tls/*.srl
 hardware/proto/kicad/erc.rpt
 hardware/proto/kicad/*.net
 hardware/proto/__pycache__/
+
+# CA of a local server PC (server/windows/setup-tls.ps1)
+firmware/app/fam_ca_cert_local.h

@@ -63,7 +63,8 @@ def main():
     if not token:
         import requests
         u = "http://localhost:8080"
-        r = requests.post(u + "/api/auth/login", json={"username": "tenant@thingsboard.org", "password": "tenant"})
+        r = requests.post(u + "/api/auth/login", json={"username": os.environ.get("TB_USER", "tenant@thingsboard.org"),
+                                                       "password": os.environ.get("TB_PASS", "tenant")})
         h = {"X-Authorization": "Bearer " + r.json()["token"]}
         d = [x for x in requests.get(u + "/api/tenant/devices", headers=h,
                                      params={"pageSize": 10, "page": 0, "textSearch": a.device}).json()["data"]

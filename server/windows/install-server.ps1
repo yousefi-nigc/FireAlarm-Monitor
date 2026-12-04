@@ -224,6 +224,12 @@ Write-Ok 'running on http://localhost:8080'
 Write-Step '7/8' "Alarm rules, dashboard and device $Device"
 $r = Invoke-Native { python -m pip install --quiet --disable-pip-version-check paho-mqtt==2.1.0 requests }
 if ($LASTEXITCODE -ne 0) { throw "pip install failed (internet access to pypi.org needed):`n$($r -join "`n")" }
+# ThingsBoard login for the Python helpers: the password saved by harden.ps1, if any
+$loginsFile = 'C:\ProgramData\FireAlarm-Monitor\thingsboard_logins.txt'
+if (Test-Path $loginsFile) {
+    $l = Get-Content $loginsFile | Where-Object { $_ -like 'tenant@thingsboard.org *' } | Select-Object -First 1
+    if ($l) { $env:TB_USER = 'tenant@thingsboard.org'; $env:TB_PASS = ($l -split '\s+', 2)[1].Trim() }
+}
 $setup = Join-Path $Project 'server\simulator\setup_thingsboard.py'
 $out = Invoke-Native { python -X utf8 $setup --device $Device }
 $out | ForEach-Object { Write-Host "    $_" }
@@ -238,7 +244,7 @@ $ips = Get-NetIPAddress -AddressFamily IPv4 |
     Select-Object -ExpandProperty IPAddress
 Write-Host ''
 Write-Host '  Dashboard (on this laptop):  http://localhost:8080'
-Write-Host '  Login:                       tenant@thingsboard.org  /  tenant   (demo account: change it later)'
+Write-Host '  Login:                       tenant@thingsboard.org  /  tenant   (demo password until harden.ps1 changes it)'
 Write-Host "  This laptop's IP address(es): $($ips -join ', ')"
 Write-Host ''
 Write-Host "  On the board's web page (http://<board IP>, user admin) enter:" -ForegroundColor Yellow

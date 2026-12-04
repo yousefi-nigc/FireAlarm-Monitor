@@ -27,6 +27,17 @@ powershell -ExecutionPolicy Bypass -File server\windows\install-server.ps1
 - نام دستگاه دیگر: `-Device TEH-LAB2`. از TEH-001 تا TEH-100 استفاده نکنید (مال شبیه‌ساز است).
 - آزموده روی Windows Server 2022 (1405/09): پیام `fire=1` از TEH-LAB هشدار CRITICAL ساخت و `fire=0` آن را پاک کرد.
 
+### محکم‌کاری امنیتی (بعد از TLS)
+
+```
+powershell -ExecutionPolicy Bypass -File server\windows\harden.ps1
+```
+
+رمزهای `tenant@thingsboard.org` و `sysadmin@thingsboard.org` را به رمزهای تصادفی عوض می‌کند (یک بار نمایش داده و در
+`C:\ProgramData\FireAlarm-Monitor\thingsboard_logins.txt` فقط برای مدیر نگه داشته می‌شود؛ اسکریپت‌های دیگر از همین‌جا
+می‌خوانند)، داده‌های نمایشی ThingsBoard (Customer A/B/C، دستگاه‌ها و داشبورد Thermostats) را پاک می‌کند، و MQTT بدون
+رمزنگاری (1883) را فقط برای خود همین کامپیوتر (شبیه‌ساز) باز می‌گذارد؛ بردها فقط با TLS (8883) وصل می‌شوند.
+
 ### سرور ساعت (NTP) برای بردها
 
 اگر مودم یا شبکه سرور ساعت ندارد، همین کامپیوتر می‌تواند سرور ساعت بردها باشد (سرویس Windows Time؛ پورت UDP 123

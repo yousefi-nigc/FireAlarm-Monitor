@@ -725,11 +725,14 @@ int32_t recv(uint8_t sn, uint8_t * buf, uint16_t len) { //lihan
                 return SOCK_BUSY;
             }
 #else
-            if (sock_io_mode & (1 << sn)) {
-                return SOCK_BUSY;
-            }
+            /* FAM-GW change: check for data first. The original order returned
+               SOCK_BUSY in non-blocking mode even with data waiting, so a
+               non-blocking TCP socket could never receive anything. */
             if (recvsize != 0) {
                 break;
+            }
+            if (sock_io_mode & (1 << sn)) {
+                return SOCK_BUSY;
             }
 #endif
         };

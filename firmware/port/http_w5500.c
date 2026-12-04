@@ -58,6 +58,7 @@ static void open_listen_socket(void)
     s_active = false;
     s_closing = false;
     s_len = 0;
+    s_req[0] = '\0';
     if (socket(SOCK_HTTP, Sn_MR_TCP, APP_WEB_PORT, 0) == SOCK_HTTP) {
         (void)ctlsocket(SOCK_HTTP, CS_SET_IOMODE, &mode);
     }
@@ -69,6 +70,7 @@ static void start_close(void)
     (void)disconnect(SOCK_HTTP);               /* non-blocking: returns at once */
     s_active = false;
     s_len = 0;
+    s_req[0] = '\0';                          /* never parse the old request again */
     s_closing = true;
     s_t_close = HAL_GetTick();
 }
@@ -121,6 +123,7 @@ void http_poll(void)
         if (!s_active) {                       /* new connection */
             s_active = true;
             s_len = 0;
+            s_req[0] = '\0';
             s_t_conn = HAL_GetTick();
             if (getSn_IR(SOCK_HTTP) & Sn_IR_CON) setSn_IR(SOCK_HTTP, Sn_IR_CON);
         }

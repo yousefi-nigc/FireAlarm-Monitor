@@ -356,11 +356,15 @@ void web_init(fam_config_t *live, const uint8_t mac[6])
 
 int web_request_complete(const char *buf, size_t len)
 {
-    const char *end = strstr(buf, "\r\n\r\n");
+    const char *end;
     const char *cl;
     size_t vl;
 
-    if (!end) {
+    if (len == 0u) {
+        return 0;                              /* nothing received yet */
+    }
+    end = strstr(buf, "\r\n\r\n");
+    if (!end || (size_t)(end - buf) >= len) {
         return len >= 1400u ? -1 : 0;
     }
     cl = header(buf, end, "Content-Length", &vl);

@@ -1,9 +1,18 @@
 /*
  * flash_if.h on the FAM-GW board: Winbond W25Q64JV on SPI2, chip select FLASH_CS.
  * Standard SPI commands only (no quad mode).
+ *
+ * Without the chip (bench board before the flash module is fitted) the first
+ * page of each of the two settings sectors is kept in the STM32 backup SRAM,
+ * so settings saved from the web page survive the reset that follows the save
+ * (and any watchdog reset), but not a power cycle. Everything else fails as
+ * before, so the event log and OTA still see "no flash".
  */
+#include <string.h>
 #include "main.h"
 #include "flash_if.h"
+#include "app_config.h"
+#include "board_io.h"
 
 #define CMD_WRITE_ENABLE   0x06u
 #define CMD_READ_STATUS1   0x05u
@@ -59,6 +68,42 @@ static bool wait_ready(uint32_t timeout_ms)
     return false;
 }
 
+/* ---------------------------------------------- settings without the chip */
+
+#define EMU_SECTORS 2u
+static int8_t s_chip = -1;             /* -1 not probed yet, 0 absent, 1 present */
+static bool   s_emu_noted;
+
+/* The two settings pages live at the start of the 4 KB backup SRAM. */
+static uint8_t *emu_page(uint32_t addr, uint32_t len)
+{
+    uint32_t off, s;
+
+    if (addr < APP_CFG_BASE || addr >= APP_CFG_BASE + EMU_SECTORS * FL_SECTOR_SIZE) {
+        return NULL;
+    }
+    off = addr - APP_CFG_BASE;
+    s = off / FL_SECTOR_SIZE;
+    off %= FL_SECTOR_SIZE;
+    if (off + len > FL_PAGE_SIZE) {
+        return NULL;
+    }
+    __HAL_RCC_PWR_CLK_ENABLE();
+    HAL_PWR_EnableBkUpAccess();
+    __HAL_RCC_BKPSRAM_CLK_ENABLE();
+    return (uint8_t *)BKPSRAM_BASE + s * FL_PAGE_SIZE + off;
+}
+
+static bool chip_present(void)
+{
+    uint32_t size;
+
+    if (s_chip < 0) {
+        (void)fl_init(&size);
+    }
+    return s_chip == 1;
+}
+
 bool fl_init(uint32_t *size_bytes)
 {
     uint8_t c = CMD_JEDEC_ID, id[3] = { 0, 0, 0 };
@@ -72,10 +117,12 @@ bool fl_init(uint32_t *size_bytes)
     cs_high();
     /* id[0] = manufacturer (0xEF Winbond), id[2] = log2(capacity) */
     if (id[0] == 0x00u || id[0] == 0xFFu || id[2] < 16u || id[2] > 25u) {
+        s_chip = 0;
         return false;
     }
     *size_bytes = 1ul << id[2];        /* W25Q64: 0x17 -> 8 MB */
-    return wait_ready(TIMEOUT_ERASE_MS);
+    s_chip = wait_ready(TIMEOUT_ERASE_MS) ? 1 : 0;
+    return s_chip == 1;
 }
 
 bool fl_read(uint32_t addr, void *buf, uint32_t len)
@@ -83,6 +130,14 @@ bool fl_read(uint32_t addr, void *buf, uint32_t len)
     uint8_t h[4];
     bool ok;
 
+    if (!chip_present()) {
+        const uint8_t *p = emu_page(addr, len);
+        if (p == NULL) {
+            return false;
+        }
+        memcpy(buf, p, len);
+        return true;
+    }
     if (!wait_ready(TIMEOUT_ERASE_MS)) {
         return false;
     }
@@ -101,6 +156,22 @@ bool fl_program(uint32_t addr, const void *buf, uint32_t len)
     if (len == 0u || len > FL_PAGE_SIZE || (addr % FL_PAGE_SIZE) + len > FL_PAGE_SIZE) {
         return false;                  /* caller must stay inside one page */
     }
+    if (!chip_present()) {
+        uint8_t *p = emu_page(addr, len);
+        const uint8_t *src = (const uint8_t *)buf;
+        uint32_t i;
+        if (p == NULL) {
+            return false;
+        }
+        for (i = 0; i < len; i++) {
+            p[i] &= src[i];            /* NOR: programming only clears bits */
+        }
+        if (!s_emu_noted) {
+            s_emu_noted = true;
+            bio_log("flash not found: settings kept in backup RAM until power off\r\n");
+        }
+        return true;
+    }
     if (!wait_ready(TIMEOUT_ERASE_MS) || !simple(CMD_WRITE_ENABLE)) {
         return false;
     }
@@ -116,6 +187,14 @@ bool fl_erase_sector(uint32_t addr)
     uint8_t h[4];
     bool ok;
 
+    if (!chip_present()) {
+        uint8_t *p = emu_page(addr & ~(FL_SECTOR_SIZE - 1u), FL_PAGE_SIZE);
+        if (p == NULL) {
+            return false;
+        }
+        memset(p, 0xFF, FL_PAGE_SIZE);
+        return true;
+    }
     if (!wait_ready(TIMEOUT_ERASE_MS) || !simple(CMD_WRITE_ENABLE)) {
         return false;
     }

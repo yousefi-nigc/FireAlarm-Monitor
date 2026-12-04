@@ -7,6 +7,12 @@ ThingsBoard (نسخه Community) روی کامپیوتر خودتان با Docke
 > داده‌های `simulator/buildings.csv` **ساختگی** هستند (نام و مختصات تقریبی بر اساس شهرستان‌ها).
 > بعد از بازدیدها، این فایل با داده‌های واقعی فرم بازدید جایگزین می‌شود.
 
+## نصب روی سرور یک شرکت (شبکه داخلی بدون اینترنت)
+
+راهنمای کامل: [docs/07-server-install.md](../docs/07-server-install.md). خلاصه: روی کامپیوتری که اینترنت دارد
+`server\windows\make-offline-bundle.ps1` بسته ZIP (حدود 900MB) را می‌سازد؛ روی سرور شرکت باز و
+`server\windows\install-all.ps1` اجرا می‌شود (همه شش مرحله، بدون اینترنت). ساختمان‌ها: `add-building.ps1 -Code ...`.
+
 ## راه‌اندازی بدون Docker (ویندوز) — پیشنهادی
 
 اسکریپت `windows/install-server.ps1` همه‌چیز را نصب می‌کند: Java 17، Python، PostgreSQL 16، ThingsBoard 3.9.1 به‌صورت

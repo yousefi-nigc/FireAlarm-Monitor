@@ -228,22 +228,27 @@ static bool spi_choose(uint8_t *ver_fast, uint8_t *ver_slow)
     unsigned i, pick = SPI_SPEEDS;
     uint8_t v = 0;
 
+    /* Use the slower of the first two neighbouring speeds that both pass:
+       one step of margin, and a pass followed by a fail at a slower speed
+       means the wires are flaky, so keep going down. */
+    bool prev_ok = false;
     *ver_fast = *ver_slow = 0;
     for (i = 0; i < SPI_SPEEDS; i++) {
         bool ok = spi_test(k_spi_speeds[i].prescaler, &v);
         if (i == 0u) *ver_fast = v;
         if (i == SPI_SPEEDS - 1u) *ver_slow = v;
-        if (ok) {
+        if (ok && prev_ok) {
             pick = i;
             break;
         }
+        if (ok && i == SPI_SPEEDS - 1u) {
+            pick = i;                          /* only the slowest passed */
+        }
+        prev_ok = ok;
     }
     if (pick == SPI_SPEEDS) {
         spi_set(k_spi_speeds[0].prescaler);
         return false;
-    }
-    if (pick + 1u < SPI_SPEEDS && spi_test(k_spi_speeds[pick + 1u].prescaler, &v)) {
-        pick++;                                /* margin */
     }
     spi_set(k_spi_speeds[pick].prescaler);
     s_spi_mhz = k_spi_speeds[pick].mhz;

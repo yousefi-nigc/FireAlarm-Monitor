@@ -153,7 +153,8 @@ Write-Ok "written: firmware\app\fam_ca_cert_local.h"
 
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 Set-TbPythonEnv (Get-TbBase)     # address, our CA if https, password saved by harden.ps1
-$out = Invoke-Native { python -X utf8 (Join-Path $Project 'server\tls\tls_test.py') --ca (Join-Path $Dir 'ca.pem') --device $Device }
+$testArgs = @('--ca', (Join-Path $Dir 'ca.pem')); if ($Device) { $testArgs += @('--device', $Device) }   # PS 5.1 drops empty arguments
+$out = Invoke-Native { python -X utf8 (Join-Path $Project 'server\tls\tls_test.py') @testArgs }
 $out | ForEach-Object { Write-Host "    $_" }
 if ($LASTEXITCODE -ne 0) { throw 'TLS check failed (lines above).' }
 

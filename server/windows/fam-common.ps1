@@ -34,3 +34,16 @@ function Set-TbPythonEnv([string]$Base) {
         if ($l) { $env:TB_USER = 'tenant@thingsboard.org'; $env:TB_PASS = ($l -split '\s+', 2)[1].Trim() }
     }
 }
+
+# Everything install-server.ps1 downloads (make-offline-bundle.ps1 fetches the same list).
+$FamTbVersion = '3.9.1'
+$FamInstallers = @{
+    jdk      = @{ Name = 'OpenJDK17-jdk-x64.msi';               Url = 'https://api.adoptium.net/v3/installer/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse' }
+    python   = @{ Name = 'python-3.12.10-amd64.exe';            Url = 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' }
+    vcredist = @{ Name = 'vc_redist.x64.exe';                   Url = 'https://aka.ms/vs/17/release/vc_redist.x64.exe' }
+    pg       = @{ Name = 'postgresql-16.11-1-windows-x64.exe';  Url = 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64.exe' }
+    tb       = @{ Name = "thingsboard-windows-$FamTbVersion.zip";  Url = "https://github.com/thingsboard/thingsboard/releases/download/v$FamTbVersion/thingsboard-windows-$FamTbVersion.zip" }
+    git      = @{ Name = 'Git-2.56.1.2-64-bit.exe';             Url = 'https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe' }
+}
+# Python packages for the helper scripts; make-offline-bundle.ps1 puts their wheels in downloads\wheels
+$FamPyPackages = @('paho-mqtt==2.1.0', 'requests')

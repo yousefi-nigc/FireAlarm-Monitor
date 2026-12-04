@@ -15,7 +15,10 @@
 #>
 param(
     # Test board on the bench. Not TEH-001..TEH-100: those belong to the simulator.
+    # -Device '' : no test device (company servers: buildings are added on the dashboard).
     [string]$Device = 'TEH-LAB',
+    # company servers: no FAM-Simulator gateway device
+    [switch]$NoSimulator,
     [string]$Downloads = (Join-Path $PSScriptRoot 'downloads')
 )
 
@@ -24,20 +27,15 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$TbVersion  = '3.9.1'
+$TbVersion  = $FamTbVersion
 $TbDir      = 'C:\Program Files (x86)\thingsboard'
 $PgDir      = 'C:\Program Files\PostgreSQL\16'
 $SecretDir  = 'C:\ProgramData\FireAlarm-Monitor'
 $PgPassFile = Join-Path $SecretDir 'postgres_password.txt'
 $Project    = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
-$Files = @{
-    jdk      = @{ Name = 'OpenJDK17-jdk-x64.msi';               Url = 'https://api.adoptium.net/v3/installer/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse' }
-    python   = @{ Name = 'python-3.12.10-amd64.exe';            Url = 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' }
-    vcredist = @{ Name = 'vc_redist.x64.exe';                   Url = 'https://aka.ms/vs/17/release/vc_redist.x64.exe' }
-    pg       = @{ Name = 'postgresql-16.11-1-windows-x64.exe';  Url = 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64.exe' }
-    tb       = @{ Name = "thingsboard-windows-$TbVersion.zip";  Url = "https://github.com/thingsboard/thingsboard/releases/download/v$TbVersion/thingsboard-windows-$TbVersion.zip" }
-}
+$Files = $FamInstallers      # list in fam-common.ps1 (shared with make-offline-bundle.ps1)
+$PyPackages = $FamPyPackages
 
 function Write-Step([string]$n, [string]$text) { Write-Host "`n[$n] $text" -ForegroundColor Cyan }
 function Write-Ok([string]$text) { Write-Host "    $text" -ForegroundColor Green }
@@ -111,6 +109,15 @@ if (Get-Command python -ErrorAction SilentlyContinue | Where-Object { $_.Source 
     Invoke-Installer $exe '/quiet InstallAllUsers=1 PrependPath=1 Include_test=0'
     Update-SessionPath
     Write-Ok 'installed'
+}
+# Git for Windows: its OpenSSL makes the TLS certificates (setup-tls.ps1)
+if ((Test-Path "$env:ProgramFiles\Git\mingw64\bin\openssl.exe") -or (Test-Path "$env:ProgramFiles\Git\usr\bin\openssl.exe")) {
+    Write-Ok 'Git (OpenSSL): already installed'
+} else {
+    $exe = Get-Installer 'git' -Signed
+    Invoke-Installer $exe '/VERYSILENT /NORESTART /NOCANCEL /SP- /SUPPRESSMSGBOXES'
+    Update-SessionPath
+    Write-Ok 'Git (OpenSSL): installed'
 }
 
 # ---------------------------------------------------------------- 3 PostgreSQL
@@ -223,12 +230,18 @@ if (-not $tbBase) { throw "ThingsBoard did not answer on port 8080 within 10 min
 Write-Ok "running on $tbBase"
 
 # ---------------------------------------------------------------- 7 profile, dashboard, device
-Write-Step '7/8' "Alarm rules, dashboard and device $Device"
-$r = Invoke-Native { python -m pip install --quiet --disable-pip-version-check paho-mqtt==2.1.0 requests }
-if ($LASTEXITCODE -ne 0) { throw "pip install failed (internet access to pypi.org needed):`n$($r -join "`n")" }
+Write-Step '7/8' $(if ($Device) { "Alarm rules, dashboard and device $Device" } else { 'Alarm rules and dashboard' })
+$wheels = Join-Path $Downloads 'wheels'
+if (Test-Path $wheels) {     # offline bundle: no internet needed
+    $r = Invoke-Native { python -m pip install --quiet --disable-pip-version-check --no-index --find-links $wheels @PyPackages }
+} else {
+    $r = Invoke-Native { python -m pip install --quiet --disable-pip-version-check @PyPackages }
+}
+if ($LASTEXITCODE -ne 0) { throw "pip install failed (internet access to pypi.org, or the offline bundle's downloads\wheels, needed):`n$($r -join "`n")" }
 Set-TbPythonEnv $tbBase     # address, our CA if https, password saved by harden.ps1
 $setup = Join-Path $Project 'server\simulator\setup_thingsboard.py'
-$out = Invoke-Native { python -X utf8 $setup --device $Device }
+$setupArgs = @(); if ($Device) { $setupArgs += @('--device', $Device) }; if ($NoSimulator) { $setupArgs += '--no-simulator' }
+$out = Invoke-Native { python -X utf8 $setup @setupArgs }
 $out | ForEach-Object { Write-Host "    $_" }
 if ($LASTEXITCODE -ne 0) { throw 'setup_thingsboard.py failed' }
 $m = [regex]::Match(($out -join "`n"), "Device $Device`: access token = (\S+)")
@@ -245,9 +258,11 @@ if (Test-Path $FamLoginsFile) { Write-Host "  Login:                       tenan
 else { Write-Host '  Login:                       tenant@thingsboard.org  /  tenant   (demo password until harden.ps1 changes it)' }
 Write-Host "  This laptop's IP address(es): $($ips -join ', ')"
 Write-Host ''
-Write-Host "  On the board's web page (http://<board IP>, user admin) enter:" -ForegroundColor Yellow
-Write-Host "    Building code : $Device"
-Write-Host "    Server IP     : the laptop IP above that starts like the board's (e.g. 192.168.1.x)"
-$tlsOn = [IO.File]::ReadAllText((Join-Path $TbDir 'conf\thingsboard.yml')) -match '\$\{MQTT_SSL_ENABLED:true\}'
-if ($tlsOn) { Write-Host '    Server port   : 8883,  TLS: on' } else { Write-Host '    Server port   : 1883,  TLS: off' }
-Write-Host "    Access Token  : $token"
+if ($Device) {
+    Write-Host "  On the board's web page (http://<board IP>, user admin) enter:" -ForegroundColor Yellow
+    Write-Host "    Building code : $Device"
+    Write-Host "    Server IP     : the laptop IP above that starts like the board's (e.g. 192.168.1.x)"
+    $tlsOn = [IO.File]::ReadAllText((Join-Path $TbDir 'conf\thingsboard.yml')) -match '\$\{MQTT_SSL_ENABLED:true\}'
+    if ($tlsOn) { Write-Host '    Server port   : 8883,  TLS: on' } else { Write-Host '    Server port   : 1883,  TLS: off' }
+    Write-Host "    Access Token  : $token"
+}

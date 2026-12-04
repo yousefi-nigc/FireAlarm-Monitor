@@ -35,7 +35,7 @@ def main():
     ap.add_argument("--host", default="localhost")
     ap.add_argument("--port", type=int, default=8883)
     ap.add_argument("--token", help="device access token (default: --device via REST)")
-    ap.add_argument("--device", default="TEH-OTA", help="device whose token is looked up (default TEH-OTA)")
+    ap.add_argument("--device", help="device whose token is looked up for the MQTT check (none: skip that check)")
     ap.add_argument("--ca", help="CA certificate to trust (default: ca.pem next to this script)")
     a = ap.parse_args()
     if a.ca:
@@ -60,9 +60,9 @@ def main():
     except ssl.SSLCertVerificationError:
         print("unknown CA rejected: OK")
 
-    # 3. MQTT over TLS
+    # 3. MQTT over TLS (needs a device token)
     token = a.token
-    if not token:
+    if not token and a.device:
         import requests
         u = os.environ.get("TB_URL", "http://localhost:8080")
         r = requests.post(u + "/api/auth/login", json={"username": os.environ.get("TB_USER", "tenant@thingsboard.org"),
@@ -70,8 +70,15 @@ def main():
         h = {"X-Authorization": "Bearer " + r.json()["token"]}
         d = [x for x in requests.get(u + "/api/tenant/devices", headers=h,
                                      params={"pageSize": 10, "page": 0, "textSearch": a.device}).json()["data"]
-             if x["name"] == a.device][0]
-        token = requests.get(u + f"/api/device/{d['id']['id']}/credentials", headers=h).json()["credentialsId"]
+             if x["name"] == a.device]
+        if d:
+            token = requests.get(u + f"/api/device/{d[0]['id']['id']}/credentials", headers=h).json()["credentialsId"]
+        else:
+            print(f"no device {a.device}: MQTT login not checked")
+    if not token:
+        print("MQTT login check skipped (no device yet)")
+        print("RESULT: PASS")
+        return
     done = {"rc": None}
     c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="tls-test")
     c.username_pw_set(token)

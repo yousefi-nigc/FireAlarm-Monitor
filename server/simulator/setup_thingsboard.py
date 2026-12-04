@@ -146,6 +146,8 @@ def main():
     ap.add_argument("--url", default=os.environ.get("TB_URL", "http://localhost:8080"))
     ap.add_argument("--device", action="append", default=[], metavar="CODE",
                     help="also create a device for a real board (e.g. TEH-001) and print its token")
+    ap.add_argument("--no-simulator", action="store_true",
+                    help="do not create the FAM-Simulator gateway (company servers)")
     a = ap.parse_args()
     tb = TB(a.url)
     print("1/4 Logging in ...")
@@ -163,14 +165,17 @@ def main():
                            "alarms": ALARMS}
     prof = tb.post("/api/deviceProfile", prof)
 
-    print(f"3/4 Gateway device {GATEWAY} ...")
-    gw = tb.find("/api/tenant/devices", GATEWAY)
-    if not gw:
-        gw = tb.post("/api/device", {"name": GATEWAY, "type": "default", "label": "Simulator of 100 buildings",
-                                     "additionalInfo": {"gateway": True, "description": "FAM demo simulator"}})
-    cred = tb.get(f"/api/device/{gw['id']['id']}/credentials")
-    TOKEN_FILE.write_text(cred["credentialsId"], encoding="utf-8")
-    print(f"     access token saved to {TOKEN_FILE.name}")
+    if a.no_simulator:
+        print(f"3/4 Gateway device {GATEWAY}: skipped (--no-simulator)")
+    else:
+        print(f"3/4 Gateway device {GATEWAY} ...")
+        gw = tb.find("/api/tenant/devices", GATEWAY)
+        if not gw:
+            gw = tb.post("/api/device", {"name": GATEWAY, "type": "default", "label": "Simulator of 100 buildings",
+                                         "additionalInfo": {"gateway": True, "description": "FAM demo simulator"}})
+        cred = tb.get(f"/api/device/{gw['id']['id']}/credentials")
+        TOKEN_FILE.write_text(cred["credentialsId"], encoding="utf-8")
+        print(f"     access token saved to {TOKEN_FILE.name}")
 
     dash_file = HERE / "dashboard.json"
     if dash_file.exists():

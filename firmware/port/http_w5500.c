@@ -2,6 +2,11 @@
  * Minimal HTTP server on W5500 socket 3, one connection at a time.
  * Collects one request, lets web_config.c build the reply, sends it and
  * closes the connection. Called from net_poll() once the board has an IP.
+ *
+ * The socket is in non-blocking mode and every wait has a deadline: the
+ * library's blocking send()/disconnect() wait for the browser (window space,
+ * its FIN) with no time limit, which stalled the main loop until the
+ * watchdog reset the board ("main loop stuck ... in: web page").
  */
 #include <string.h>
 #include "main.h"
@@ -11,41 +16,77 @@
 #include "http_w5500.h"
 
 #define SOCK_HTTP        3
-#define REQ_TIMEOUT_MS   5000u
+#define REQ_TIMEOUT_MS   5000u     /* whole request must arrive within this */
+#define SEND_TIMEOUT_MS  1500u     /* whole reply must be accepted within this */
+#define CLOSE_TIMEOUT_MS 1000u     /* browser gets this long to finish closing */
 #define TX_CHUNK         2048u
 
 static char     s_req[1536];
 static size_t   s_len;
-static uint32_t s_t_conn;
-static bool     s_active;
+static uint32_t s_t_conn, s_t_close;
+static bool     s_active, s_closing;
 static char     s_resp[6144];
+
+static void open_listen_socket(void)
+{
+    uint8_t mode = SOCK_IO_NONBLOCK;
+
+    s_active = false;
+    s_closing = false;
+    s_len = 0;
+    if (socket(SOCK_HTTP, Sn_MR_TCP, APP_WEB_PORT, 0) == SOCK_HTTP) {
+        (void)ctlsocket(SOCK_HTTP, CS_SET_IOMODE, &mode);
+    }
+}
+
+/* Start a graceful close; http_poll() forces it after CLOSE_TIMEOUT_MS. */
+static void start_close(void)
+{
+    (void)disconnect(SOCK_HTTP);               /* non-blocking: returns at once */
+    s_active = false;
+    s_len = 0;
+    s_closing = true;
+    s_t_close = HAL_GetTick();
+}
 
 static void respond_and_close(int n)
 {
     size_t off = 0;
+    uint32_t t0 = HAL_GetTick();
 
-    if (n > 0) {
-        while (off < (size_t)n) {
-            size_t chunk = (size_t)n - off;
-            int32_t sent;
-            if (chunk > TX_CHUNK) chunk = TX_CHUNK;
-            sent = send(SOCK_HTTP, (uint8_t *)&s_resp[off], (uint16_t)chunk);
-            if (sent <= 0) break;
+    while (n > 0 && off < (size_t)n) {
+        size_t chunk = (size_t)n - off;
+        int32_t sent;
+        if (chunk > TX_CHUNK) chunk = TX_CHUNK;
+        sent = send(SOCK_HTTP, (uint8_t *)&s_resp[off], (uint16_t)chunk);
+        if (sent > 0) {
             off += (size_t)sent;
+        } else if (sent != SOCK_BUSY || (uint32_t)(HAL_GetTick() - t0) >= SEND_TIMEOUT_MS) {
+            break;                             /* error, or browser too slow */
         }
     }
-    disconnect(SOCK_HTTP);
-    s_active = false;
-    s_len = 0;
+    /* let the last chunk go out before the FIN, but not forever */
+    while (n > 0 && getSn_SR(SOCK_HTTP) == SOCK_ESTABLISHED
+           && getSn_TX_FSR(SOCK_HTTP) != getSn_TxMAX(SOCK_HTTP)
+           && (uint32_t)(HAL_GetTick() - t0) < SEND_TIMEOUT_MS) {
+    }
+    start_close();
 }
 
 void http_poll(void)
 {
-    switch (getSn_SR(SOCK_HTTP)) {
+    uint8_t sr = getSn_SR(SOCK_HTTP);
+
+    if (s_closing && sr != SOCK_CLOSED) {
+        if ((uint32_t)(HAL_GetTick() - s_t_close) >= CLOSE_TIMEOUT_MS) {
+            (void)close(SOCK_HTTP);            /* browser did not finish: drop it */
+            s_closing = false;
+        }
+        return;
+    }
+    switch (sr) {
     case SOCK_CLOSED:
-        s_active = false;
-        s_len = 0;
-        (void)socket(SOCK_HTTP, Sn_MR_TCP, APP_WEB_PORT, 0);
+        open_listen_socket();
         break;
     case SOCK_INIT:
         (void)listen(SOCK_HTTP);
@@ -76,9 +117,8 @@ void http_poll(void)
         }
         break;
     }
-    case SOCK_CLOSE_WAIT:
-        disconnect(SOCK_HTTP);
-        s_active = false;
+    case SOCK_CLOSE_WAIT:                      /* browser closed first */
+        start_close();
         break;
     default:                                   /* LISTEN, SYNRECV, closing states */
         break;

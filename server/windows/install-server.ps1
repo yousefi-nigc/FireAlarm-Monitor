@@ -188,7 +188,30 @@ Write-Ok 'rules in place'
 
 # ---------------------------------------------------------------- 6 start
 Write-Step '6/8' 'Starting ThingsBoard (first start takes 1-3 minutes)'
-Start-Service thingsboard
+# The service runs plain "java", found through the PATH that Windows gave the
+# service manager at boot. If Java 17 was installed just now, that PATH does not
+# have it yet (until a reboot), so the service would not start: use the full path.
+Update-SessionPath
+$javaExe = (Get-Command java -ErrorAction Stop).Source
+$svcXml = Join-Path $TbDir 'thingsboard.xml'
+$x = [IO.File]::ReadAllText($svcXml)
+$x2 = [regex]::Replace($x, '<executable>[^<]*</executable>', "<executable>$javaExe</executable>")
+if ($x2 -ne $x) { [IO.File]::WriteAllText($svcXml, $x2, (New-Object Text.UTF8Encoding $false)) }
+try {
+    Start-Service thingsboard -ErrorAction Stop
+} catch {
+    Write-Host '    the service did not start; last lines of its logs:'
+    foreach ($f in @('thingsboard.wrapper.log', 'thingsboard.err.log', 'thingsboard.log')) {
+        $lf = Join-Path $TbDir "logs\$f"
+        if (Test-Path $lf) { Write-Host "    --- $f"; Get-Content $lf -Tail 15 | ForEach-Object { Write-Host "    $_" } }
+    }
+    $busy = Get-NetTCPConnection -LocalPort 8080, 1883 -State Listen -ErrorAction SilentlyContinue
+    foreach ($b in $busy) {
+        $pn = (Get-Process -Id $b.OwningProcess -ErrorAction SilentlyContinue).ProcessName
+        Write-Host "    port $($b.LocalPort) is already used by: $pn"
+    }
+    throw 'ThingsBoard service did not start (see the lines above)'
+}
 $t0 = Get-Date; $up = $false
 while (-not $up -and ((Get-Date) - $t0).TotalSeconds -lt 600) {
     Start-Sleep 10

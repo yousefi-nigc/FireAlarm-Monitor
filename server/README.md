@@ -27,6 +27,18 @@ powershell -ExecutionPolicy Bypass -File server\windows\install-server.ps1
 - نام دستگاه دیگر: `-Device TEH-LAB2`. از TEH-001 تا TEH-100 استفاده نکنید (مال شبیه‌ساز است).
 - آزموده روی Windows Server 2022 (1405/09): پیام `fire=1` از TEH-LAB هشدار CRITICAL ساخت و `fire=0` آن را پاک کرد.
 
+### سرور ساعت (NTP) برای بردها
+
+اگر مودم یا شبکه سرور ساعت ندارد، همین کامپیوتر می‌تواند سرور ساعت بردها باشد (سرویس Windows Time؛ پورت UDP 123
+فقط از شبکه محلی). در PowerShell با **Run as administrator**:
+
+```
+powershell -ExecutionPolicy Bypass -File server\windows\enable-ntp.ps1
+```
+
+بعد در صفحه وب برد، «سرور زمان (NTP)» را IP همین کامپیوتر بگذارید؛ در لاگ برد `time synchronised` می‌آید و
+زمان رویدادها (از جمله رویدادهای زمان قطع شبکه) زمان واقعی وقوع است، نه زمان رسیدن به سرور.
+
 ## راه‌اندازی با Docker (یک بار)
 
 پیش‌نیاز: Docker Desktop در حال اجرا، و Python 3 با بسته‌های `paho-mqtt` و `requests`:

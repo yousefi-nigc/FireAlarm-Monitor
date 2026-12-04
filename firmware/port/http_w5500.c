@@ -13,6 +13,7 @@
 #include "app_config.h"
 #include "socket.h"
 #include "web_config.h"
+#include "board_io.h"
 #include "http_w5500.h"
 
 #define SOCK_HTTP        3
@@ -26,6 +27,29 @@ static size_t   s_len;
 static uint32_t s_t_conn, s_t_close;
 static bool     s_active, s_closing;
 static char     s_resp[6144];
+
+/* One debug line per request: "web: POST /save (812 bytes) -> 400". */
+static void log_request(int n)
+{
+    size_t i = 0;
+    char code[9] = "no reply";
+    char line[48];
+
+    while (i < sizeof line - 1u && i < s_len && s_req[i] != '\r' && s_req[i] != '\n') {
+        char ch = s_req[i];
+        line[i] = (ch >= 32 && ch < 127) ? ch : '?';
+        i++;
+    }
+    line[i] = '\0';
+    if (i > 9u && strncmp(&line[i - 9u], " HTTP/1.1", 9) == 0) {
+        line[i - 9u] = '\0';                   /* drop the protocol */
+    }
+    if (n > 12 && strncmp(s_resp, "HTTP/1.", 7) == 0) {
+        memcpy(code, &s_resp[9], 3);           /* "HTTP/1.1 200 OK" -> "200" */
+        code[3] = '\0';
+    }
+    bio_log("web: %s (%u bytes) -> %s\r\n", line, (unsigned)s_len, code);
+}
 
 static void open_listen_socket(void)
 {
@@ -111,8 +135,12 @@ void http_poll(void)
         }
         c = web_request_complete(s_req, s_len);
         if (c > 0) {
-            respond_and_close(web_handle(s_req, s_len, s_resp, sizeof s_resp));
+            int n = web_handle(s_req, s_len, s_resp, sizeof s_resp);
+            log_request(n);
+            respond_and_close(n);
         } else if (c < 0 || (uint32_t)(HAL_GetTick() - s_t_conn) >= REQ_TIMEOUT_MS) {
+            bio_log("web: %s request (%u bytes), closed without reply\r\n",
+                    c < 0 ? "unusable" : "incomplete", (unsigned)s_len);
             respond_and_close(0);              /* bad or too slow: just close */
         }
         break;

@@ -442,6 +442,7 @@ int web_handle(const char *req, size_t len, char *out, size_t cap)
         blen = len - (size_t)(body - req);
         err = save_form(body, blen);
         if (err) {
+            bio_log("settings not saved (%u bytes of form): %s\r\n", (unsigned)blen, err);
             return page_message(out, cap, 400, err);
         }
         s_reboot = true;

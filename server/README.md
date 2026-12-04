@@ -38,6 +38,28 @@ powershell -ExecutionPolicy Bypass -File server\windows\harden.ps1
 می‌خوانند)، داده‌های نمایشی ThingsBoard (Customer A/B/C، دستگاه‌ها و داشبورد Thermostats) را پاک می‌کند، و MQTT بدون
 رمزنگاری (1883) را فقط برای خود همین کامپیوتر (شبیه‌ساز) باز می‌گذارد؛ بردها فقط با TLS (8883) وصل می‌شوند.
 
+### پشتیبان‌گیری خودکار
+
+```
+powershell -ExecutionPolicy Bypass -File server\windows\setup-backup.ps1 -Destination D:\FAM-Backup
+```
+
+هر شب ساعت 02:30 (با `-At` قابل تغییر؛ اگر کامپیوتر خاموش بود، اولین بار که روشن شود) یک فایل
+`FAM-backup-<تاریخ>.zip` می‌سازد: کل پایگاه داده ThingsBoard، تنظیمات ThingsBoard، گواهی‌ها و کلیدهای TLS و رمزها.
+پوشه فقط برای مدیر خواناست؛ پشتیبان‌های قدیمی‌تر از 14 روز پاک می‌شوند (همیشه 3 تای آخر می‌مانند)؛ گزارش در
+`backup.log`. **یک نسخه را گاه‌به‌گاه روی دیسک دیگری (USB یا کامپیوتر دیگر) کپی کنید.**
+
+بازگردانی (پایگاه داده فعلی جایگزین می‌شود؛ تأیید با تایپ YES):
+
+```
+powershell -ExecutionPolicy Bypass -File server\windows\restore-backup.ps1 -Backup D:\FAM-Backup\FAM-backup-....zip
+```
+
+روی کامپیوتر نو: `install-server.ps1` ← `restore-backup.ps1` ← `setup-tls.ps1` (همان CA قبلی، پس بردها فریمور نو
+نمی‌خواهند) ← `enable-ntp.ps1` و `harden.ps1` ← IP سرور جدید در صفحه وب بردها.
+آزموده روی Windows Server 2022: پشتیبان 27.5MB در 17 ثانیه؛ بازگردانی در 96 ثانیه، دستگاهی که بعد از پشتیبان ساخته
+شده بود حذف شد و بقیه سالم برگشت.
+
 ### سرور ساعت (NTP) برای بردها
 
 اگر مودم یا شبکه سرور ساعت ندارد، همین کامپیوتر می‌تواند سرور ساعت بردها باشد (سرویس Windows Time؛ پورت UDP 123

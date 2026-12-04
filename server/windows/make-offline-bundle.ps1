@@ -118,6 +118,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($dir, $zip, [IO.Compression.CompressionLevel]::Fastest, $true)
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 Set-Content "$zip.sha256" "$hash  $name.zip" -Encoding ascii
+Get-ChildItem $dir -Force | Remove-Item -Recurse -Force     # staging folder: the zip has everything
 Write-Ok ("{0}  ({1} MB)" -f $zip, [math]::Round((Get-Item $zip).Length / 1MB))
 Write-Ok "SHA256 $hash"
 Write-Host ''

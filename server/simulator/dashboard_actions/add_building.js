@@ -18,6 +18,7 @@ function AddBuildingController(instance) {
     vm.error = '';
     vm.token = '';
     vm.code = '';
+    vm.saving = false;
     vm.form = vm.fb.group({
         code: ['', [vm.validators.required, vm.validators.pattern(/^[A-Za-z0-9_-]{1,15}$/)]],
         name_fa: ['', [vm.validators.required]],
@@ -36,9 +37,11 @@ function AddBuildingController(instance) {
 
     vm.save = function () {
         vm.error = '';
+        if (vm.saving) return;
         if (vm.form.invalid) { vm.form.markAllAsTouched(); return; }
         const v = vm.form.value;
         vm.code = v.code.trim();
+        vm.saving = true;
         vm.form.disable();
         deviceService.saveDevice({ name: vm.code, type: 'FAM-GW', label: v.name_fa.trim() }).subscribe(
             function (device) {
@@ -71,6 +74,7 @@ function AddBuildingController(instance) {
     }
 
     function fail(e) {
+        vm.saving = false;
         vm.form.enable();
         const msg = e && e.error && e.error.message ? e.error.message : '';
         vm.error = /already exists/i.test(msg) ? 'ساختمانی با این کد از قبل وجود دارد.'

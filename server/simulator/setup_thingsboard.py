@@ -104,7 +104,7 @@ class TB:
 
 
 SOUND_FQN = "fam_alarm_sound"          # used in dashboard.json as "tenant.fam_alarm_sound"
-SOUND_HTML = ('<div class="fam-snd off ok"><div class="fam-snd-icon">&#128266;</div>'
+SOUND_HTML = ('<div class="fam-snd off ok"><div class="fam-snd-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.47 4.47 0 0 0 2.5-4zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06A9 9 0 0 0 14 3.23z"/></svg></div>'
               '<div class="fam-snd-state"></div><div class="fam-snd-count"></div></div>')
 SOUND_CSS = """
 .fam-snd { height: 100%; box-sizing: border-box; padding: 6px 10px; cursor: pointer; user-select: none;

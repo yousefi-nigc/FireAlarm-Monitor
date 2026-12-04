@@ -14,6 +14,7 @@ function EditBuildingController(instance) {
     vm.code = entityName;
     vm.error = '';
     vm.token = '';
+    vm.saving = false;
     vm.form = vm.fb.group({
         name_fa: ['', [vm.validators.required]],
         county: [''],
@@ -41,7 +42,9 @@ function EditBuildingController(instance) {
 
     vm.save = function () {
         vm.error = '';
+        if (vm.saving) return;
         if (vm.form.invalid) { vm.form.markAllAsTouched(); return; }
+        vm.saving = true;
         const v = vm.form.value;
         const attrs = KEYS.map(function (k) {
             const x = v[k];
@@ -60,6 +63,7 @@ function EditBuildingController(instance) {
     };
 
     function fail(e) {
+        vm.saving = false;
         vm.error = 'ذخیره انجام نشد. ' + (e && e.error && e.error.message ? e.error.message : '');
     }
 }

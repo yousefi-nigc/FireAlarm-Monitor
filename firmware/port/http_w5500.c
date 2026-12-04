@@ -91,15 +91,16 @@ static void respond_and_close(uint8_t sn, http_conn_t *c, int n)
 {
     size_t off = 0;
     uint32_t t0 = HAL_GetTick();
+    int32_t last = 0;
+    uint8_t sr_end;
 
     while (n > 0 && off < (size_t)n) {
         size_t chunk = (size_t)n - off;
-        int32_t sent;
         if (chunk > TX_CHUNK) chunk = TX_CHUNK;
-        sent = send(sn, (uint8_t *)&s_resp[off], (uint16_t)chunk);
-        if (sent > 0) {
-            off += (size_t)sent;
-        } else if (sent != SOCK_BUSY || (uint32_t)(HAL_GetTick() - t0) >= SEND_TIMEOUT_MS) {
+        last = send(sn, (uint8_t *)&s_resp[off], (uint16_t)chunk);
+        if (last > 0) {
+            off += (size_t)last;
+        } else if (last != SOCK_BUSY || (uint32_t)(HAL_GetTick() - t0) >= SEND_TIMEOUT_MS) {
             break;                       /* error, or browser too slow */
         }
     }
@@ -107,6 +108,12 @@ static void respond_and_close(uint8_t sn, http_conn_t *c, int n)
     while (n > 0 && getSn_SR(sn) == SOCK_ESTABLISHED
            && getSn_TX_FSR(sn) != getSn_TxMAX(sn)
            && (uint32_t)(HAL_GetTick() - t0) < SEND_TIMEOUT_MS) {
+    }
+    sr_end = getSn_SR(sn);
+    if (n > 0) {
+        bio_log("web:   sent %u of %u bytes in %u ms (last send %ld, socket %u state 0x%02X, free %u of %u)\r\n",
+                (unsigned)off, (unsigned)n, (unsigned)(HAL_GetTick() - t0), (long)last, (unsigned)sn,
+                (unsigned)sr_end, (unsigned)getSn_TX_FSR(sn), (unsigned)getSn_TxMAX(sn));
     }
     start_close(sn, c);
 }

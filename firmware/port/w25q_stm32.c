@@ -255,6 +255,69 @@ static void unlock(void)
             read_reg(CMD_READ_STATUS1), read_reg(CMD_READ_STATUS2), read_reg(CMD_READ_STATUS3));
 }
 
+/*
+ * Write enable must end after exactly 8 clocks. Ringing on a long CLK wire
+ * can add a clock edge: reads still work, but the chip ignores every write
+ * command. Find pin edge speed and SPI clock at which write enable works.
+ */
+#define CMD_WRITE_DISABLE  0x04u
+
+static void set_pin_speed(uint32_t speed)
+{
+    GPIO_InitTypeDef g;
+
+    memset(&g, 0, sizeof g);
+    g.Pin = FLASH_SCK_Pin | FLASH_MISO_Pin | FLASH_MOSI_Pin;
+    g.Mode = GPIO_MODE_AF_PP;
+    g.Pull = GPIO_NOPULL;
+    g.Speed = speed;
+    g.Alternate = GPIO_AF5_SPI2;
+    HAL_GPIO_Init(GPIOB, &g);
+}
+
+static bool wel_works(void)
+{
+    unsigned i;
+    uint8_t sr;
+
+    for (i = 0; i < 8u; i++) {
+        (void)simple(CMD_WRITE_ENABLE);
+        sr = read_reg(CMD_READ_STATUS1);
+        (void)simple(CMD_WRITE_DISABLE);
+        if (!(sr & SR1_WEL) || (read_reg(CMD_READ_STATUS1) & SR1_WEL)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void tune_for_writes(void)
+{
+    static const struct { uint32_t pin; uint32_t presc; unsigned div; const char *edges; } c[] = {
+        { GPIO_SPEED_FREQ_MEDIUM,    SPI_BAUDRATEPRESCALER_8,  8u,  "medium" },
+        { GPIO_SPEED_FREQ_LOW,       SPI_BAUDRATEPRESCALER_8,  8u,  "slow" },
+        { GPIO_SPEED_FREQ_LOW,       SPI_BAUDRATEPRESCALER_16, 16u, "slow" },
+        { GPIO_SPEED_FREQ_LOW,       SPI_BAUDRATEPRESCALER_32, 32u, "slow" },
+        { GPIO_SPEED_FREQ_VERY_HIGH, SPI_BAUDRATEPRESCALER_8,  8u,  "fast" },
+        { GPIO_SPEED_FREQ_VERY_HIGH, SPI_BAUDRATEPRESCALER_32, 32u, "fast" },
+    };
+    uint8_t id[3];
+    unsigned i;
+
+    for (i = 0; i < sizeof c / sizeof c[0]; i++) {
+        set_pin_speed(c[i].pin);
+        set_prescaler(c[i].presc);
+        if (id_stable(id) && wel_works()) {
+            bio_log("flash: write enable works with %s edges, SPI %u kHz\r\n", c[i].edges, 42000u / c[i].div);
+            return;
+        }
+        bio_log("flash: write enable fails with %s edges, SPI %u kHz\r\n", c[i].edges, 42000u / c[i].div);
+    }
+    bio_log("flash: write enable never works: check CLK and DI wires, GND, pins 3 and 7 at 3V\r\n");
+    set_pin_speed(c[0].pin);
+    set_prescaler(c[0].presc);
+}
+
 bool fl_init(uint32_t *size_bytes)
 {
     static bool reported;
@@ -284,6 +347,7 @@ bool fl_init(uint32_t *size_bytes)
         reported = true;
         bio_log("flash: ID %02X %02X %02X (%lu KB), SPI %u kHz\r\n",
                 id[0], id[1], id[2], (unsigned long)(size / 1024u), khz);
+        tune_for_writes();
         unlock();
     }
     return true;

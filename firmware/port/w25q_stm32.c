@@ -7,6 +7,11 @@
  * so settings saved from the web page survive the reset that follows the save
  * (and any watchdog reset), but not a power cycle. Everything else fails as
  * before, so the event log and OTA still see "no flash".
+ *
+ * Bring-up help: at the first detection the clock is chosen from the slowest
+ * of a few speeds that read the ID reliably (wires on a bench board are long),
+ * write protection left in the status registers is cleared, and every failed
+ * write enable, erase or program is logged with the status register.
  */
 #include <string.h>
 #include "main.h"
@@ -16,15 +21,29 @@
 
 #define CMD_WRITE_ENABLE   0x06u
 #define CMD_READ_STATUS1   0x05u
+#define CMD_READ_STATUS2   0x35u
+#define CMD_READ_STATUS3   0x15u
+#define CMD_WRITE_STATUS1  0x01u
+#define CMD_WRITE_STATUS2  0x31u
+#define CMD_WRITE_STATUS3  0x11u
+#define CMD_GLOBAL_UNLOCK  0x98u
 #define CMD_READ_DATA      0x03u
 #define CMD_PAGE_PROGRAM   0x02u
 #define CMD_SECTOR_ERASE   0x20u
 #define CMD_JEDEC_ID       0x9Fu
 #define CMD_RELEASE_PD     0xABu
 #define SR1_BUSY           0x01u
+#define SR1_WEL            0x02u
+#define SR1_PROTECT        0x7Cu   /* BP0..BP2, TB, SEC */
+#define SR1_SRP            0x80u
+#define SR2_QE             0x02u
+#define SR2_CMP            0x40u
+#define SR3_WPS            0x04u
 
-#define TIMEOUT_PROGRAM_MS 5u      /* datasheet max 3 ms   */
+#define TIMEOUT_PROGRAM_MS 10u     /* datasheet max 3 ms   */
 #define TIMEOUT_ERASE_MS   500u    /* datasheet max 400 ms */
+#define TIMEOUT_STATUS_MS  30u     /* datasheet max 15 ms  */
+#define ID_READS           32u     /* identical ID reads needed at a speed */
 
 extern SPI_HandleTypeDef hspi2;
 
@@ -104,25 +123,170 @@ static bool chip_present(void)
     return s_chip == 1;
 }
 
-bool fl_init(uint32_t *size_bytes)
-{
-    uint8_t c = CMD_JEDEC_ID, id[3] = { 0, 0, 0 };
+/* --------------------------------------------------- detection and status */
 
+static uint8_t read_reg(uint8_t cmd)
+{
+    uint8_t v = 0xFFu;
+    cs_low();
+    (void)tx(&cmd, 1);
+    (void)rx(&v, 1);
     cs_high();
-    (void)simple(CMD_RELEASE_PD);      /* in case it was left in power-down */
-    HAL_Delay(1);
+    return v;
+}
+
+/* A few failures are worth logging in detail; after that, stay quiet. */
+static unsigned s_err_logs;
+#define LOG_ERR(...) do { if (s_err_logs < 8u) { s_err_logs++; bio_log(__VA_ARGS__); } } while (0)
+
+static bool write_enable(void)
+{
+    uint8_t sr;
+
+    if (!simple(CMD_WRITE_ENABLE)) {
+        return false;
+    }
+    sr = read_reg(CMD_READ_STATUS1);
+    if (!(sr & SR1_WEL)) {
+        LOG_ERR("flash: write enable not accepted (status %02X)\r\n", sr);
+        return false;
+    }
+    return true;
+}
+
+static void write_reg(uint8_t cmd, uint8_t val)
+{
+    uint8_t b[2] = { cmd, val };
+
+    if (!write_enable()) {
+        return;
+    }
+    cs_low();
+    (void)tx(b, 2);
+    cs_high();
+    (void)wait_ready(TIMEOUT_STATUS_MS);
+}
+
+static bool read_id(uint8_t id[3])
+{
+    uint8_t c = CMD_JEDEC_ID;
+
+    id[0] = id[1] = id[2] = 0;
     cs_low();
     (void)tx(&c, 1);
     (void)rx(id, 3);
     cs_high();
     /* id[0] = manufacturer (0xEF Winbond), id[2] = log2(capacity) */
-    if (id[0] == 0x00u || id[0] == 0xFFu || id[2] < 16u || id[2] > 25u) {
+    return !(id[0] == 0x00u || id[0] == 0xFFu || id[2] < 16u || id[2] > 25u);
+}
+
+static void set_prescaler(uint32_t p)
+{
+    hspi2.Init.BaudRatePrescaler = p;
+    (void)HAL_SPI_Init(&hspi2);
+}
+
+/* True if the ID reads the same, and valid, ID_READS times in a row. */
+static bool id_stable(uint8_t id[3])
+{
+    uint8_t again[3];
+    unsigned i;
+
+    if (!read_id(id)) {
+        return false;
+    }
+    for (i = 1; i < ID_READS; i++) {
+        if (!read_id(again) || memcmp(again, id, 3) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/*
+ * SPI2 runs from APB1 (42 MHz). Find the fastest speed that reads the ID
+ * reliably and use the next slower one, for margin on long wires. The data
+ * rate needed is small: even 2.6 MHz reads an OTA image in a few seconds.
+ */
+static bool choose_speed(uint8_t id[3], unsigned *khz)
+{
+    static const uint32_t presc[] = { SPI_BAUDRATEPRESCALER_4, SPI_BAUDRATEPRESCALER_8,
+                                      SPI_BAUDRATEPRESCALER_16, SPI_BAUDRATEPRESCALER_32 };
+    static const unsigned div[] = { 4u, 8u, 16u, 32u };
+    const unsigned n = sizeof div / sizeof div[0];
+    unsigned i;
+
+    for (i = 0; i < n; i++) {
+        set_prescaler(presc[i]);
+        if (id_stable(id)) {
+            if (i + 1u < n) {
+                set_prescaler(presc[i + 1u]);
+                if (id_stable(id)) {
+                    i++;
+                } else {
+                    set_prescaler(presc[i]);
+                }
+            }
+            *khz = 42000u / div[i];
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Clear block protection left set by the factory or a programmer. */
+static void unlock(void)
+{
+    uint8_t sr1 = read_reg(CMD_READ_STATUS1), sr2 = read_reg(CMD_READ_STATUS2), sr3 = read_reg(CMD_READ_STATUS3);
+
+    bio_log("flash: status registers %02X %02X %02X\r\n", sr1, sr2, sr3);
+    if (!((sr1 & (SR1_PROTECT | SR1_SRP)) || (sr2 & SR2_CMP) || (sr3 & SR3_WPS))) {
+        return;
+    }
+    bio_log("flash: write protection is set, clearing it\r\n");
+    if (sr1 & (SR1_PROTECT | SR1_SRP)) write_reg(CMD_WRITE_STATUS1, 0x00u);
+    if (sr2 & SR2_CMP)                 write_reg(CMD_WRITE_STATUS2, (uint8_t)(sr2 & SR2_QE));
+    if (sr3 & SR3_WPS)                 write_reg(CMD_WRITE_STATUS3, (uint8_t)(sr3 & ~SR3_WPS));
+    if (write_enable()) {
+        (void)simple(CMD_GLOBAL_UNLOCK);
+        (void)wait_ready(TIMEOUT_STATUS_MS);
+    }
+    bio_log("flash: status registers now %02X %02X %02X\r\n",
+            read_reg(CMD_READ_STATUS1), read_reg(CMD_READ_STATUS2), read_reg(CMD_READ_STATUS3));
+}
+
+bool fl_init(uint32_t *size_bytes)
+{
+    static bool reported;
+    static uint32_t size;
+    uint8_t id[3];
+    unsigned khz = 0;
+
+    if (s_chip == 1) {                 /* already set up: just report the size */
+        *size_bytes = size;
+        return true;
+    }
+    cs_high();
+    (void)simple(CMD_RELEASE_PD);      /* in case it was left in power-down */
+    HAL_Delay(1);
+    if (!choose_speed(id, &khz)) {
         s_chip = 0;
         return false;
     }
-    *size_bytes = 1ul << id[2];        /* W25Q64: 0x17 -> 8 MB */
-    s_chip = wait_ready(TIMEOUT_ERASE_MS) ? 1 : 0;
-    return s_chip == 1;
+    size = 1ul << id[2];               /* W25Q64: 0x17 -> 8 MB */
+    *size_bytes = size;
+    if (!wait_ready(TIMEOUT_ERASE_MS)) {
+        s_chip = 0;
+        return false;
+    }
+    s_chip = 1;
+    if (!reported) {
+        reported = true;
+        bio_log("flash: ID %02X %02X %02X (%lu KB), SPI %u kHz\r\n",
+                id[0], id[1], id[2], (unsigned long)(size / 1024u), khz);
+        unlock();
+    }
+    return true;
 }
 
 bool fl_read(uint32_t addr, void *buf, uint32_t len)
@@ -172,14 +336,19 @@ bool fl_program(uint32_t addr, const void *buf, uint32_t len)
         }
         return true;
     }
-    if (!wait_ready(TIMEOUT_ERASE_MS) || !simple(CMD_WRITE_ENABLE)) {
+    if (!wait_ready(TIMEOUT_ERASE_MS) || !write_enable()) {
+        LOG_ERR("flash: program at %06lX not started\r\n", (unsigned long)addr);
         return false;
     }
     cmd_addr(CMD_PAGE_PROGRAM, addr, h);
     cs_low();
     ok = tx(h, 4) && tx((const uint8_t *)buf, (uint16_t)len);
     cs_high();
-    return ok && wait_ready(TIMEOUT_PROGRAM_MS);
+    if (!ok || !wait_ready(TIMEOUT_PROGRAM_MS)) {
+        LOG_ERR("flash: program at %06lX failed (status %02X)\r\n", (unsigned long)addr, read_reg(CMD_READ_STATUS1));
+        return false;
+    }
+    return true;
 }
 
 bool fl_erase_sector(uint32_t addr)
@@ -195,12 +364,17 @@ bool fl_erase_sector(uint32_t addr)
         memset(p, 0xFF, FL_PAGE_SIZE);
         return true;
     }
-    if (!wait_ready(TIMEOUT_ERASE_MS) || !simple(CMD_WRITE_ENABLE)) {
+    if (!wait_ready(TIMEOUT_ERASE_MS) || !write_enable()) {
+        LOG_ERR("flash: erase at %06lX not started\r\n", (unsigned long)addr);
         return false;
     }
     cmd_addr(CMD_SECTOR_ERASE, addr & ~(FL_SECTOR_SIZE - 1u), h);
     cs_low();
     ok = tx(h, 4);
     cs_high();
-    return ok && wait_ready(TIMEOUT_ERASE_MS);
+    if (!ok || !wait_ready(TIMEOUT_ERASE_MS)) {
+        LOG_ERR("flash: erase at %06lX failed (status %02X)\r\n", (unsigned long)addr, read_reg(CMD_READ_STATUS1));
+        return false;
+    }
+    return true;
 }

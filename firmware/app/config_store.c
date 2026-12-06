@@ -3,6 +3,7 @@
 #include <string.h>
 #include "config_store.h"
 #include "app_config.h"
+#include "board_io.h"
 #include "crc32.h"
 #include "flash_if.h"
 
@@ -91,7 +92,17 @@ bool cfg_save(const fam_config_t *c)
     if (!fl_erase_sector(sector_addr(target)) || !fl_program(sector_addr(target), &r, sizeof r)) {
         return false;
     }
-    return read_valid(target, &cur);     /* read back */
+    if (!read_valid(target, &cur)) {     /* read back */
+        const uint8_t *a = (const uint8_t *)&r, *b = (const uint8_t *)&cur;
+        unsigned i, diff = 0, first = 0;
+        for (i = 0; i < sizeof r; i++) {
+            if (a[i] != b[i]) { if (diff++ == 0) first = i; }
+        }
+        bio_log("settings: read-back differs in %u of %u bytes (first at %u: wrote %02X, read %02X)\r\n",
+                diff, (unsigned)sizeof r, first, a[first], b[first]);
+        return false;
+    }
+    return true;
 }
 
 void cfg_erase(void)

@@ -141,17 +141,18 @@ static unsigned s_err_logs;
 
 static bool write_enable(void)
 {
-    uint8_t sr;
+    uint8_t sr = 0;
+    unsigned i;
 
-    if (!simple(CMD_WRITE_ENABLE)) {
-        return false;
+    for (i = 0; i < 4u; i++) {         /* a retry costs microseconds */
+        (void)simple(CMD_WRITE_ENABLE);
+        sr = read_reg(CMD_READ_STATUS1);
+        if (sr & SR1_WEL) {
+            return true;
+        }
     }
-    sr = read_reg(CMD_READ_STATUS1);
-    if (!(sr & SR1_WEL)) {
-        LOG_ERR("flash: write enable not accepted (status %02X)\r\n", sr);
-        return false;
-    }
-    return true;
+    LOG_ERR("flash: write enable not accepted (status %02X)\r\n", sr);
+    return false;
 }
 
 static void write_reg(uint8_t cmd, uint8_t val)
@@ -280,7 +281,7 @@ static bool wel_works(void)
     unsigned i;
     uint8_t sr;
 
-    for (i = 0; i < 8u; i++) {
+    for (i = 0; i < 64u; i++) {
         (void)simple(CMD_WRITE_ENABLE);
         sr = read_reg(CMD_READ_STATUS1);
         (void)simple(CMD_WRITE_DISABLE);
@@ -294,12 +295,15 @@ static bool wel_works(void)
 static void tune_for_writes(void)
 {
     static const struct { uint32_t pin; uint32_t presc; unsigned div; const char *edges; } c[] = {
-        { GPIO_SPEED_FREQ_MEDIUM,    SPI_BAUDRATEPRESCALER_8,  8u,  "medium" },
-        { GPIO_SPEED_FREQ_LOW,       SPI_BAUDRATEPRESCALER_8,  8u,  "slow" },
-        { GPIO_SPEED_FREQ_LOW,       SPI_BAUDRATEPRESCALER_16, 16u, "slow" },
+        /* Slow edges stop the ringing but are only rated to about 2 MHz, so
+         * they come with a slow clock. 1.3 MHz is plenty: settings and the
+         * event log write a page at a time, an OTA image reads in seconds. */
         { GPIO_SPEED_FREQ_LOW,       SPI_BAUDRATEPRESCALER_32, 32u, "slow" },
+        { GPIO_SPEED_FREQ_LOW,       SPI_BAUDRATEPRESCALER_64, 64u, "slow" },
+        { GPIO_SPEED_FREQ_MEDIUM,    SPI_BAUDRATEPRESCALER_32, 32u, "medium" },
+        { GPIO_SPEED_FREQ_LOW,       SPI_BAUDRATEPRESCALER_16, 16u, "slow" },
+        { GPIO_SPEED_FREQ_MEDIUM,    SPI_BAUDRATEPRESCALER_8,  8u,  "medium" },
         { GPIO_SPEED_FREQ_VERY_HIGH, SPI_BAUDRATEPRESCALER_8,  8u,  "fast" },
-        { GPIO_SPEED_FREQ_VERY_HIGH, SPI_BAUDRATEPRESCALER_32, 32u, "fast" },
     };
     uint8_t id[3];
     unsigned i;

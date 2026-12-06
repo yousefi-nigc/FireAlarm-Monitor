@@ -105,6 +105,11 @@ static void mqtt_try_connect(void)
 {
     MQTTPacket_connectData opt = MQTTPacket_connectData_initializer;
 
+#if APP_TEST_ROLLBACK
+    bio_log("TEST BUILD (APP_TEST_ROLLBACK): not connecting to the server\r\n");
+    return;
+#endif
+
     NewNetwork(&s_net, SOCK_MQTT);
     diag_stage(DIAG_NET_TCP_CONNECT);
     if (ConnectNetwork(&s_net, (uint8_t *)s_cfg->server_ip, s_cfg->server_port) != SOCK_OK) {

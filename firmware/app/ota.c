@@ -307,9 +307,15 @@ void ota_on_message(const char *topic, size_t tlen, const uint8_t *p, size_t len
     }
 }
 
+#if APP_TEST_ROLLBACK
+#define TRIAL_MS  (2u * 60u * 1000u)          /* rollback bench test: 2 minutes */
+#else
+#define TRIAL_MS  OTA_TRIAL_TIMEOUT_MS
+#endif
+
 void ota_poll(uint32_t now)
 {
-    if (o.trial && (uint32_t)(now - o.t_boot) >= OTA_TRIAL_TIMEOUT_MS) {
+    if (o.trial && (uint32_t)(now - o.t_boot) >= TRIAL_MS) {
         /* new firmware cannot reach the server: restart; the bootloader counts
            this and restores the previous version after OTA_TRIAL_BOOTS tries */
         bio_log("OTA: no server during trial, restarting\r\n");

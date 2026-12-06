@@ -28,5 +28,6 @@ $out = & python -X utf8 (Join-Path $Project 'server\simulator\setup_thingsboard.
 $exitCode = $LASTEXITCODE; $ErrorActionPreference = $old
 $out | ForEach-Object { Write-Host "  $_" }
 if ($exitCode -ne 0) { throw 'setup_thingsboard.py failed (lines above).' }
+if (Write-FamBoardCa) { Write-Host "  CA for the boards' web page: $FamBoardCaFile" }
 Write-Host ''
 Write-Host '  Dashboard updated. Reload the dashboard page in the browser (F5).' -ForegroundColor Green

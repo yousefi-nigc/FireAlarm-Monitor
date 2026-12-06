@@ -6,14 +6,18 @@
 #include "app.h"
 #include "app_config.h"
 #include "board_io.h"
+#include "ca_store.h"
 #include "net_if.h"
+
+#define WEB_MAX_BODY  3300u              /* a pasted CA certificate, URL-encoded */
 
 static fam_config_t *s_cfg;
 static uint8_t  s_mac[6];
 static uint32_t s_fails, s_lock_start;
 static bool     s_locked, s_reboot;
 static uint32_t s_saved_at;
-static char     s_body[5120];
+static char     s_body[6144];
+static char     s_ca[CA_PEM_MAX + 1u];   /* CA text: the stored one, or the one being saved */
 
 /* ----------------------------------------------------------- string builder */
 
@@ -133,7 +137,13 @@ static bool form_get(const char *body, size_t blen, const char *key, char *out, 
                 out[o++] = (char)c;
                 j++;
             }
+            /* spaces or line breaks copied around a value (token, IP) are not part of it */
+            while (o > 0u && (out[o - 1u] == ' ' || out[o - 1u] == '\t' || out[o - 1u] == '\r' || out[o - 1u] == '\n')) o--;
             out[o] = '\0';
+            {
+                size_t s = strspn(out, " \t\r\n");
+                if (s > 0u) memmove(out, out + s, o - s + 1u);
+            }
             return true;
         }
         i = end + 1;
@@ -196,6 +206,8 @@ static const char k_head[] =
     "h1{font-size:20px}h2{font-size:16px;border-bottom:2px solid #b91c1c;padding-bottom:4px}"
     "table{border-collapse:collapse;width:100%}td{border:1px solid #ddd;padding:4px 8px}"
     "input{width:100%;box-sizing:border-box;padding:6px;direction:ltr}label{display:block;margin-top:10px}"
+    "textarea{width:100%;box-sizing:border-box;direction:ltr;font-family:monospace;font-size:12px}"
+    ".h{color:#555;font-size:13px}"
     ".on{color:#c00;font-weight:bold}.ok{color:#080}.e{color:#c00}"
     "button{margin-top:16px;padding:8px 20px;background:#b91c1c;color:#fff;border:0}</style></head><body>";
 
@@ -273,8 +285,68 @@ static int page_main(char *out, size_t cap)
     sb_add(&b, "<label>رمز جدید این صفحه<input name=\"pass\" type=\"password\" maxlength=\"23\" "
                "placeholder=\"خالی = بدون تغییر\"></label>"
                "<label>تکرار رمز جدید<input name=\"pass2\" type=\"password\" maxlength=\"23\"></label>"
-               "<button type=\"submit\">ذخیره و ریست برد</button></form></body></html>");
+               "<button type=\"submit\">ذخیره و ریست برد</button></form>");
+
+    /* server CA certificate: one firmware for every company */
+    {
+        char info[96];
+        size_t n = 0;
+        bool stored = ca_store_load(s_ca, sizeof s_ca, &n) && ca_check(s_ca, n, info, sizeof info) == 0;
+        if (!stored) {
+            ca_builtin_info(info, sizeof info);
+        }
+        sb_add(&b, "<h2>گواهی سرور (CA)</h2><p>برد فقط به سروری وصل می‌شود که گواهی‌اش را این CA امضا کرده باشد."
+                   "</p><p>در حال استفاده: <b>%s</b></p><p class=\"h\" dir=\"ltr\">",
+               stored ? "گواهی واردشده در این صفحه" : "گواهی داخلی فریمور");
+        sb_esc(&b, info);
+        sb_add(&b, "</p><form method=\"post\" action=\"/ca\"><label>گواهی CA سرور شرکت (متن PEM)"
+                   "<textarea name=\"ca\" rows=\"8\" placeholder=\"-----BEGIN CERTIFICATE-----\"></textarea></label>"
+                   "<p class=\"h\">روی سرور شرکت فایل <span dir=\"ltr\">C:\\Users\\Public\\Documents\\FAM-CA-board.txt</span> "
+                   "را با Notepad باز کنید، همهٔ متن را کپی کنید (Ctrl+A و Ctrl+C) و اینجا بچسبانید.</p>"
+                   "<button type=\"submit\">ذخیرهٔ گواهی و ریست برد</button></form>");
+        if (stored) {
+            sb_add(&b, "<form method=\"post\" action=\"/ca\"><input type=\"hidden\" name=\"del\" value=\"1\">"
+                       "<button type=\"submit\">حذف گواهی واردشده (استفاده از گواهی داخلی)</button></form>");
+        }
+    }
+    sb_add(&b, "</body></html>");
     return b.err ? -1 : reply(out, cap, 200, "text/html", NULL, s_body, b.len);
+}
+
+/* Check and store a pasted CA, or delete the stored one. NULL = done, else an error message. */
+static const char *save_ca(const char *body, size_t blen, bool *deleted)
+{
+    char v[4], info[96];
+    size_t n;
+
+    *deleted = false;
+    if (form_get(body, blen, "del", v, sizeof v) && strcmp(v, "1") == 0) {
+        ca_store_erase();
+        *deleted = true;
+        bio_log("web: CA entered on the web page deleted\r\n");
+        return NULL;
+    }
+    if (!form_get(body, blen, "ca", s_ca, sizeof s_ca)) {
+        return "متن گواهی فرستاده نشد یا خیلی طولانی است.";
+    }
+    n = strlen(s_ca);
+    if (n == 0u) {
+        return "متن گواهی خالی است.";
+    }
+    switch (ca_check(s_ca, n, info, sizeof info)) {
+    case 0:
+        break;
+    case 2:
+        return "این گواهی CA نیست (احتمالاً گواهی خود سرور است). متن فایل FAM-CA-board.txt را بچسبانید.";
+    default:
+        return "متن واردشده گواهی معتبر نیست. همهٔ متن فایل را از -----BEGIN CERTIFICATE----- تا "
+               "-----END CERTIFICATE----- کپی کنید.";
+    }
+    if (!ca_store_save(s_ca, n)) {
+        return "ذخیره در حافظه فلش انجام نشد.";
+    }
+    bio_log("web: CA saved: %s\r\n", info);
+    return NULL;
 }
 
 static int status_json(char *out, size_t cap)
@@ -371,7 +443,7 @@ int web_request_complete(const char *buf, size_t len)
     if (cl) {
         long n = atol(cl);
         size_t have = len - (size_t)(end + 4 - buf);
-        if (n < 0 || n > 1024) return -1;
+        if (n < 0 || n > (long)WEB_MAX_BODY) return -1;
         return have >= (size_t)n ? 1 : 0;
     }
     return 1;
@@ -453,6 +525,23 @@ int web_handle(const char *req, size_t len, char *out, size_t cap)
         s_saved_at = now;
         bio_log("settings saved, rebooting\r\n");
         return page_message(out, cap, 200, "تنظیمات ذخیره شد. برد تا چند ثانیه دیگر با تنظیمات جدید راه‌اندازی می‌شود.");
+    }
+    if (is_post && strncmp(path, "/ca ", 4) == 0) {
+        const char *err;
+        bool deleted;
+        body = hdr_end + 4;
+        blen = len - (size_t)(body - req);
+        err = save_ca(body, blen, &deleted);
+        if (err) {
+            bio_log("CA not saved (%u bytes of form): %s\r\n", (unsigned)blen, err);
+            return page_message(out, cap, 400, err);
+        }
+        s_reboot = true;
+        s_saved_at = now;
+        bio_log("CA %s, rebooting\r\n", deleted ? "deleted" : "saved");
+        return page_message(out, cap, 200, deleted
+            ? "گواهی واردشده حذف شد. برد تا چند ثانیه دیگر با گواهی داخلی فریمور راه‌اندازی می‌شود."
+            : "گواهی ذخیره شد. برد تا چند ثانیه دیگر راه‌اندازی می‌شود و فقط به سرورِ همین CA وصل می‌شود.");
     }
     return page_message(out, cap, 404, "صفحه پیدا نشد.");
 }

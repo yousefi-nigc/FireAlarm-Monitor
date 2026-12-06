@@ -599,6 +599,11 @@
               <FilePath>../../../app/config_store.c</FilePath>
             </File>
             <File>
+              <FileName>ca_store.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../app/ca_store.c</FilePath>
+            </File>
+            <File>
               <FileName>web_config.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../app/web_config.c</FilePath>

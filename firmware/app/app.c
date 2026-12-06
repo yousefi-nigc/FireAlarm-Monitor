@@ -2,6 +2,7 @@
 #include "app.h"
 #include "app_config.h"
 #include "board_io.h"
+#include "ca_store.h"
 #include "config_store.h"
 #include "event_log.h"
 #include "inputs.h"
@@ -179,6 +180,7 @@ static void poll_ui(uint32_t now)
         } else if ((uint32_t)(now - g.t_button) >= APP_FACTORY_HOLD_MS) {
             bio_log("factory reset\r\n");
             cfg_erase();
+            ca_store_erase();                         /* back to the built-in CA too */
             bio_reboot();
         }
     } else {

@@ -5,6 +5,17 @@
 
 $FamSecretDir  = 'C:\ProgramData\FireAlarm-Monitor'
 $FamLoginsFile = Join-Path $FamSecretDir 'thingsboard_logins.txt'
+$FamBoardCaFile = 'C:\Users\Public\Documents\FAM-CA-board.txt'
+
+# Text copy of this server's CA for the boards' web page (paste into "server certificate").
+# Not secret: it is the public certificate, the private key stays in the tls folder.
+function Write-FamBoardCa {
+    $src = Join-Path $FamSecretDir 'tls\ca.pem'
+    if (-not (Test-Path $src)) { return $false }
+    $lines = Get-Content $src | Where-Object { $_ -ne '' }
+    [IO.File]::WriteAllText($FamBoardCaFile, (($lines -join "`r`n") + "`r`n"), (New-Object Text.ASCIIEncoding))
+    return $true
+}
 
 # The ThingsBoard address that answers right now, or $null.
 function Get-TbBase {

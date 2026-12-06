@@ -12,6 +12,7 @@
 #include "board_io.h"
 #include "boot_core.h"
 #include "crc32.h"
+#include "ca_store.h"
 #include "config_store.h"
 #include "event_log.h"
 #include "event_queue.h"
@@ -64,13 +65,15 @@ static uint8_t f_ota_flash[FAKE_OTA_SIZE];
 #define FAKE_BAK_SIZE   (4u * FL_SECTOR_SIZE)    /* backup header + 12 KB */
 static uint8_t f_bak_flash[FAKE_BAK_SIZE];
 static bool    f_flash_present = true;
+static uint8_t f_ca_flash[FL_SECTOR_SIZE];       /* CA entered on the web page */
 
-static void fake_flash_erase_all(void) { memset(f_flash, 0xFF, sizeof f_flash); memset(f_cfg_flash, 0xFF, sizeof f_cfg_flash); memset(f_ota_flash, 0xFF, sizeof f_ota_flash); memset(f_bak_flash, 0xFF, sizeof f_bak_flash); }
+static void fake_flash_erase_all(void) { memset(f_flash, 0xFF, sizeof f_flash); memset(f_cfg_flash, 0xFF, sizeof f_cfg_flash); memset(f_ota_flash, 0xFF, sizeof f_ota_flash); memset(f_bak_flash, 0xFF, sizeof f_bak_flash); memset(f_ca_flash, 0xFF, sizeof f_ca_flash); }
 
 static uint8_t *fmap(uint32_t addr, uint32_t len)
 {
     if (addr + len <= FAKE_FLASH_SIZE) return &f_flash[addr];
     if (addr >= APP_CFG_BASE && addr + len <= APP_CFG_BASE + FAKE_CFG_SIZE) return &f_cfg_flash[addr - APP_CFG_BASE];
+    if (addr >= APP_CA_BASE && addr + len <= APP_CA_BASE + FL_SECTOR_SIZE) return &f_ca_flash[addr - APP_CA_BASE];
     if (addr >= OTA_EXT_HDR && addr + len <= OTA_EXT_HDR + FAKE_OTA_SIZE) return &f_ota_flash[addr - OTA_EXT_HDR];
     if (addr >= OTA_EXT_BAK_HDR && addr + len <= OTA_EXT_BAK_HDR + FAKE_BAK_SIZE) return &f_bak_flash[addr - OTA_EXT_BAK_HDR];
     return NULL;
@@ -102,6 +105,16 @@ bool fl_erase_sector(uint32_t addr)
     memset(m, 0xFF, FL_SECTOR_SIZE);
     return true;
 }
+
+/* --------------------------------------- fake certificate check (mbedTLS) */
+int ca_check(const char *pem, size_t len, char *info, size_t cap)
+{
+    (void)len;
+    if (cap) snprintf(info, cap, "CN=Test CA");
+    if (strstr(pem, "-----BEGIN CERTIFICATE-----") == NULL) return 1;
+    return strstr(pem, "SERVER") ? 2 : 0;
+}
+void ca_builtin_info(char *info, size_t cap) { snprintf(info, cap, "CN=Built-in CA"); }
 
 /* ---------------------------------------------------------- fake network */
 static net_state_t f_net = NET_DOWN;
@@ -368,6 +381,40 @@ static void test_web(void)
     CHECK(http("GET /", AUTH_NEW, NULL) == 429);
     f_now += APP_WEB_LOCKOUT_MS + 1u;
     CHECK(http("GET /", AUTH_NEW, NULL) == 200);
+
+    /* spaces and line breaks copied around a value are dropped */
+    CHECK(http("POST /save", AUTH_NEW,
+               "id=TEH-043&srv=+10.1.2.3+&port=1883&ip=10.1.2.50&mask=255.255.255.0&gw=10.1.2.1&ntp=10.1.2.1"
+               "&token=%20tok123ABC%0D%0A&tls=1") == 200);
+    CHECK(strcmp(c.token, "tok123ABC") == 0 && c.server_ip[3] == 3);
+
+    /* server CA: built-in until one is entered, checked, stored, deleted */
+    {
+        static char pem[CA_PEM_MAX + 1u];
+        size_t n = 0;
+        CHECK(http("GET /", AUTH_NEW, NULL) == 200);
+        CHECK(strstr(g_resp, "گواهی داخلی فریمور") != NULL && strstr(g_resp, "CN=Built-in CA") != NULL);
+        CHECK(strstr(g_resp, "name=\"del\"") == NULL);
+        CHECK(!ca_store_load(pem, sizeof pem, &n));
+        CHECK(http("POST /ca", AUTH_NEW, "ca=hello") == 400);
+        CHECK(http("POST /ca", AUTH_NEW, "ca=") == 400);
+        CHECK(http("POST /ca", AUTH_NEW,
+                   "ca=-----BEGIN+CERTIFICATE-----%0D%0ASERVER%2B%2F%3D%0D%0A-----END+CERTIFICATE-----") == 400);
+        CHECK(!ca_store_load(pem, sizeof pem, &n));
+        CHECK(http("POST /ca", AUTH_NEW,
+                   "ca=%0D%0A-----BEGIN+CERTIFICATE-----%0D%0AMIIB%2B%2F%3D%0D%0A-----END+CERTIFICATE-----%0D%0A") == 200);
+        CHECK(ca_store_load(pem, sizeof pem, &n)
+              && strcmp(pem, "-----BEGIN CERTIFICATE-----\r\nMIIB+/=\r\n-----END CERTIFICATE-----") == 0
+              && n == strlen(pem));
+        CHECK(http("GET /", AUTH_NEW, NULL) == 200);
+        CHECK(strstr(g_resp, "گواهی واردشده در این صفحه") != NULL && strstr(g_resp, "name=\"del\"") != NULL);
+        f_ca_flash[FL_PAGE_SIZE + 3] ^= 0x01u;           /* damaged text: crc fails, built-in again */
+        CHECK(!ca_store_load(pem, sizeof pem, &n));
+        f_ca_flash[FL_PAGE_SIZE + 3] ^= 0x01u;
+        CHECK(ca_store_load(pem, sizeof pem, &n));
+        CHECK(http("POST /ca", AUTH_NEW, "del=1") == 200);
+        CHECK(!ca_store_load(pem, sizeof pem, &n));
+    }
 }
 
 /* ------------------------------------------------ OTA + bootloader tests */

@@ -31,6 +31,9 @@
 /* Settings: two 4 KB sectors right after the event log. */
 #define APP_CFG_BASE            0x040000u
 
+/* Server CA certificate entered on the web page: one 4 KB sector after the settings. */
+#define APP_CA_BASE             0x042000u
+
 /* Web configuration page */
 #define APP_WEB_PORT            80u
 #define APP_WEB_USER            "admin"

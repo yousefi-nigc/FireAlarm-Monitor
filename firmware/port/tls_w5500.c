@@ -1,16 +1,20 @@
 /*
  * TLS over a W5500 socket for the MQTT client (see tls_w5500.h).
  *
- * mbedTLS allocates from a static pool (no system heap). The CA certificate
- * is built in (app/fam_ca_cert.h, from server/tls/make_certs.sh); the server
- * must present a certificate signed by it for the name APP_TLS_HOSTNAME.
+ * mbedTLS allocates from a static pool (no system heap). The server must
+ * present a certificate for the name APP_TLS_HOSTNAME signed by the trusted
+ * CA: the one entered on the board's web page (app/ca_store.c) if there is
+ * one, otherwise the CA built in (app/fam_ca_cert.h).
  */
+#include <stdio.h>
 #include <string.h>
 #include "main.h"
 #include "board_io.h"
 #include "socket.h"
 #include "tls_w5500.h"
 #include "fam_ca_cert.h"
+#include "ca_store.h"
+#include "mbedtls/x509.h"
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/entropy.h"
 #include "mbedtls/memory_buffer_alloc.h"
@@ -105,7 +109,91 @@ static void tls_disconnect(Network *n)
     disconnect((uint8_t)n->my_socket);
 }
 
+/* ----------------------------------------------------- CA certificates */
+
+static void heap_init(void)
+{
+    static bool done;
+    if (!done) {
+        mbedtls_memory_buffer_alloc_init(s_heap, sizeof s_heap);
+        done = true;
+    }
+}
+
+static void describe(const mbedtls_x509_crt *c, char *info, size_t cap)
+{
+    int n = mbedtls_x509_dn_gets(info, cap, &c->subject);
+    if (n < 0) {
+        n = 0;
+        info[0] = '\0';
+    }
+    if ((size_t)n < cap) {
+        (void)snprintf(info + n, cap - (size_t)n, ", valid until %04d-%02d-%02d",
+                       c->valid_to.year, c->valid_to.mon, c->valid_to.day);
+    }
+}
+
+int ca_check(const char *pem, size_t len, char *info, size_t cap)
+{
+    mbedtls_x509_crt c;
+    int r, res;
+
+    if (cap) info[0] = '\0';
+    if (strstr(pem, "-----BEGIN CERTIFICATE-----") == NULL) {
+        return 1;
+    }
+    heap_init();
+    mbedtls_x509_crt_init(&c);
+    r = mbedtls_x509_crt_parse(&c, (const unsigned char *)pem, len + 1u);   /* PEM: length with the NUL */
+    if (r != 0 || c.version == 0) {
+        res = 1;
+    } else {
+        if (cap) describe(&c, info, cap);
+        res = c.ca_istrue ? 0 : 2;
+    }
+    mbedtls_x509_crt_free(&c);
+    return res;
+}
+
+void ca_builtin_info(char *info, size_t cap)
+{
+    if (ca_check(fam_ca_cert_pem, sizeof fam_ca_cert_pem - 1u, info, cap) != 0 && cap) {
+        (void)snprintf(info, cap, "(unreadable)");
+    }
+}
+
 /* ----------------------------------------------------------------- setup */
+
+static bool load_ca(void)
+{
+    static char pem[CA_PEM_MAX + 1u];
+    char info[96];
+    size_t len = 0;
+    int r;
+
+    if (ca_store_load(pem, sizeof pem, &len)) {
+        r = mbedtls_x509_crt_parse(&s_ca, (const unsigned char *)pem, len + 1u);
+        if (r == 0) {
+            describe(&s_ca, info, sizeof info);
+            bio_log("TLS: trusting the CA entered on the web page: %s\r\n", info);
+            return true;
+        }
+        bio_log("TLS: CA entered on the web page is unreadable (-0x%04X), using the built-in CA\r\n", -r);
+        mbedtls_x509_crt_free(&s_ca);
+        mbedtls_x509_crt_init(&s_ca);
+    }
+    r = mbedtls_x509_crt_parse(&s_ca, (const unsigned char *)fam_ca_cert_pem, sizeof fam_ca_cert_pem);
+    if (r != 0) {
+        bio_log("TLS: CA certificate invalid (-0x%04X)\r\n", -r);
+        return false;
+    }
+#ifdef FAM_CA_IS_LOCAL
+    bio_log("TLS: trusting the CA of the server PC this firmware was built on\r\n");
+#else
+    bio_log("TLS: trusting the project CA (server/tls/ca.pem)\r\n");
+#endif
+    return true;
+}
 
 static bool global_init(void)
 {
@@ -113,7 +201,7 @@ static bool global_init(void)
     int r;
 
     if (s_global_ok) return true;
-    mbedtls_memory_buffer_alloc_init(s_heap, sizeof s_heap);
+    heap_init();
     mbedtls_entropy_init(&s_entropy);
     mbedtls_ctr_drbg_init(&s_drbg);
     mbedtls_x509_crt_init(&s_ca);
@@ -122,13 +210,7 @@ static bool global_init(void)
     r = mbedtls_ctr_drbg_seed(&s_drbg, mbedtls_entropy_func, &s_entropy,
                               (const unsigned char *)pers, sizeof pers - 1u);
     if (r != 0) { bio_log("TLS: random generator failed (-0x%04X)\r\n", -r); return false; }
-    r = mbedtls_x509_crt_parse(&s_ca, (const unsigned char *)fam_ca_cert_pem, sizeof fam_ca_cert_pem);
-    if (r != 0) { bio_log("TLS: CA certificate invalid (-0x%04X)\r\n", -r); return false; }
-#ifdef FAM_CA_IS_LOCAL
-    bio_log("TLS: trusting the CA of the server PC this firmware was built on\r\n");
-#else
-    bio_log("TLS: trusting the project CA (server/tls/ca.pem)\r\n");
-#endif
+    if (!load_ca()) return false;
     r = mbedtls_ssl_config_defaults(&s_conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM,
                                     MBEDTLS_SSL_PRESET_DEFAULT);
     if (r != 0) return false;

@@ -150,6 +150,7 @@ $h += @('    ;', '#endif', '')
 $hdr = Join-Path $Project 'firmware\app\fam_ca_cert_local.h'
 [IO.File]::WriteAllText($hdr, ($h -join "`r`n"), (New-Object Text.ASCIIEncoding))
 Write-Ok "written: firmware\app\fam_ca_cert_local.h"
+if (Write-FamBoardCa) { Write-Ok "written: $FamBoardCaFile (paste it on each board's web page)" }
 
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 Set-TbPythonEnv (Get-TbBase)     # address, our CA if https, password saved by harden.ps1
@@ -160,7 +161,8 @@ if ($LASTEXITCODE -ne 0) { throw 'TLS check failed (lines above).' }
 
 Write-Host ''
 Write-Host '  TLS is ready. Next:'
-Write-Host '   1. Keil: Rebuild FAM-GW and Download (the firmware now trusts this PC''s CA)'
+Write-Host '   1. Board web page, "server certificate (CA)": paste the text of'
+Write-Host "      $FamBoardCaFile and save (or: Keil Rebuild, the firmware built here trusts this CA)"
 Write-Host '   2. Board web page: MQTT port 8883 and tick TLS, then save'
 Write-Host '   3. The board log shows: server connected'
 Write-Host ''

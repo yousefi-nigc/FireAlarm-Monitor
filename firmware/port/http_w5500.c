@@ -28,14 +28,14 @@
 #define TX_CHUNK         2048u
 
 typedef struct {
-    char     req[1536];
+    char     req[4608];                  /* headers + a pasted CA certificate (web_config.c) */
     size_t   len;
     uint32_t t_conn, t_close;
     bool     active, closing;
 } http_conn_t;
 
 static http_conn_t s_conn[HTTP_SOCKS];
-static char        s_resp[6144];        /* shared: replies are built and sent one at a time */
+static char        s_resp[7168];        /* shared: replies are built and sent one at a time */
 
 static void reset_conn(http_conn_t *c)
 {

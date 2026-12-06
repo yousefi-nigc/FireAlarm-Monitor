@@ -322,6 +322,29 @@ static void tune_for_writes(void)
     set_prescaler(c[0].presc);
 }
 
+/* Erase, write a page and read it back in the last sector (unused). */
+#define TEST_ADDR  0x7FF000u
+
+static void write_test(void)
+{
+    static uint8_t w[FL_PAGE_SIZE], r[FL_PAGE_SIZE];
+    unsigned i, diff = 0;
+    bool ok;
+
+    for (i = 0; i < FL_PAGE_SIZE; i++) {
+        w[i] = (uint8_t)(i * 7u + 0x5Au);
+    }
+    ok = fl_erase_sector(TEST_ADDR) && fl_program(TEST_ADDR, w, FL_PAGE_SIZE)
+      && fl_read(TEST_ADDR, r, FL_PAGE_SIZE);
+    if (ok) {
+        for (i = 0; i < FL_PAGE_SIZE; i++) {
+            diff += (r[i] != w[i]) ? 1u : 0u;
+        }
+    }
+    bio_log("flash: write test %s (%u of %u bytes wrong)\r\n", (ok && diff == 0u) ? "OK" : "FAILED",
+            ok ? diff : (unsigned)FL_PAGE_SIZE, (unsigned)FL_PAGE_SIZE);
+}
+
 bool fl_init(uint32_t *size_bytes)
 {
     static bool reported;
@@ -353,6 +376,7 @@ bool fl_init(uint32_t *size_bytes)
                 id[0], id[1], id[2], (unsigned long)(size / 1024u), khz);
         tune_for_writes();
         unlock();
+        write_test();
     }
     return true;
 }
@@ -380,11 +404,71 @@ bool fl_read(uint32_t addr, void *buf, uint32_t len)
     return ok;
 }
 
-bool fl_program(uint32_t addr, const void *buf, uint32_t len)
+/*
+ * True if the chip ignored the command just sent: write enable still set and
+ * not busy. A program or erase that started clears WEL when it ends.
+ */
+static bool rejected(void)
 {
-    uint8_t h[4];
+    uint8_t sr = read_reg(CMD_READ_STATUS1);
+    return (sr & SR1_WEL) && !(sr & SR1_BUSY);
+}
+
+/*
+ * Program a short piece and read it back. Short pieces, because the chip
+ * drops a whole program command if a clock edge is lost or added anywhere in
+ * it; reading back, because a dropped command looks like success otherwise.
+ * NOR programming only clears bits, so the expected result is old AND new.
+ */
+#define PROG_CHUNK  32u
+#define PROG_TRIES  4u
+
+static bool program_chunk(uint32_t addr, const uint8_t *src, uint32_t n)
+{
+    uint8_t h[4], old[PROG_CHUNK], rd[PROG_CHUNK];
+    unsigned t, rej = 0, bad = 0;
+    uint32_t i;
     bool ok;
 
+    if (!fl_read(addr, old, n)) {
+        return false;
+    }
+    for (i = 0; i < n; i++) {
+        old[i] &= src[i];              /* now: what the chip should hold */
+    }
+    for (t = 0; t < PROG_TRIES; t++) {
+        if (!wait_ready(TIMEOUT_ERASE_MS) || !write_enable()) {
+            LOG_ERR("flash: program at %06lX not started\r\n", (unsigned long)addr);
+            return false;
+        }
+        cmd_addr(CMD_PAGE_PROGRAM, addr, h);
+        cs_low();
+        ok = tx(h, 4) && tx(src, (uint16_t)n);
+        cs_high();
+        if (ok && rejected()) {
+            (void)simple(CMD_WRITE_DISABLE);
+            rej++;
+            continue;
+        }
+        if (!ok || !wait_ready(TIMEOUT_PROGRAM_MS)) {
+            LOG_ERR("flash: program at %06lX failed (status %02X)\r\n", (unsigned long)addr, read_reg(CMD_READ_STATUS1));
+            return false;
+        }
+        if (fl_read(addr, rd, n) && memcmp(rd, old, n) == 0) {
+            if (t > 0u) {
+                LOG_ERR("flash: program at %06lX needed %u tries\r\n", (unsigned long)addr, t + 1u);
+            }
+            return true;
+        }
+        bad++;
+    }
+    LOG_ERR("flash: program at %06lX failed: %u ignored by the chip, %u read back wrong\r\n",
+            (unsigned long)addr, rej, bad);
+    return false;
+}
+
+bool fl_program(uint32_t addr, const void *buf, uint32_t len)
+{
     if (len == 0u || len > FL_PAGE_SIZE || (addr % FL_PAGE_SIZE) + len > FL_PAGE_SIZE) {
         return false;                  /* caller must stay inside one page */
     }
@@ -404,17 +488,20 @@ bool fl_program(uint32_t addr, const void *buf, uint32_t len)
         }
         return true;
     }
-    if (!wait_ready(TIMEOUT_ERASE_MS) || !write_enable()) {
-        LOG_ERR("flash: program at %06lX not started\r\n", (unsigned long)addr);
-        return false;
-    }
-    cmd_addr(CMD_PAGE_PROGRAM, addr, h);
-    cs_low();
-    ok = tx(h, 4) && tx((const uint8_t *)buf, (uint16_t)len);
-    cs_high();
-    if (!ok || !wait_ready(TIMEOUT_PROGRAM_MS)) {
-        LOG_ERR("flash: program at %06lX failed (status %02X)\r\n", (unsigned long)addr, read_reg(CMD_READ_STATUS1));
-        return false;
+    {
+        const uint8_t *src = (const uint8_t *)buf;
+        uint32_t done = 0, n;
+
+        while (done < len) {
+            n = len - done;
+            if (n > PROG_CHUNK) {
+                n = PROG_CHUNK;
+            }
+            if (!program_chunk(addr + done, src + done, n)) {
+                return false;
+            }
+            done += n;
+        }
     }
     return true;
 }
@@ -422,6 +509,7 @@ bool fl_program(uint32_t addr, const void *buf, uint32_t len)
 bool fl_erase_sector(uint32_t addr)
 {
     uint8_t h[4];
+    unsigned t;
     bool ok;
 
     if (!chip_present()) {
@@ -432,17 +520,28 @@ bool fl_erase_sector(uint32_t addr)
         memset(p, 0xFF, FL_PAGE_SIZE);
         return true;
     }
-    if (!wait_ready(TIMEOUT_ERASE_MS) || !write_enable()) {
-        LOG_ERR("flash: erase at %06lX not started\r\n", (unsigned long)addr);
-        return false;
+    for (t = 0; t < PROG_TRIES; t++) {
+        if (!wait_ready(TIMEOUT_ERASE_MS) || !write_enable()) {
+            LOG_ERR("flash: erase at %06lX not started\r\n", (unsigned long)addr);
+            return false;
+        }
+        cmd_addr(CMD_SECTOR_ERASE, addr & ~(FL_SECTOR_SIZE - 1u), h);
+        cs_low();
+        ok = tx(h, 4);
+        cs_high();
+        if (ok && rejected()) {
+            (void)simple(CMD_WRITE_DISABLE);
+            continue;
+        }
+        if (!ok || !wait_ready(TIMEOUT_ERASE_MS)) {
+            LOG_ERR("flash: erase at %06lX failed (status %02X)\r\n", (unsigned long)addr, read_reg(CMD_READ_STATUS1));
+            return false;
+        }
+        if (t > 0u) {
+            LOG_ERR("flash: erase at %06lX needed %u tries\r\n", (unsigned long)addr, t + 1u);
+        }
+        return true;
     }
-    cmd_addr(CMD_SECTOR_ERASE, addr & ~(FL_SECTOR_SIZE - 1u), h);
-    cs_low();
-    ok = tx(h, 4);
-    cs_high();
-    if (!ok || !wait_ready(TIMEOUT_ERASE_MS)) {
-        LOG_ERR("flash: erase at %06lX failed (status %02X)\r\n", (unsigned long)addr, read_reg(CMD_READ_STATUS1));
-        return false;
-    }
-    return true;
+    LOG_ERR("flash: erase at %06lX ignored by the chip %u times\r\n", (unsigned long)addr, PROG_TRIES);
+    return false;
 }

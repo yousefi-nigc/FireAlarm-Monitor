@@ -90,11 +90,12 @@ static bool read_bak(const boot_ops_t *o, ota_bak_t *b)
 static void ensure_backup(const boot_ops_t *o, uint32_t new_crc)
 {
     ota_bak_t b;
-    uint32_t size, off, crc;
+    uint32_t size, off, crc, src_crc;
 
     if (read_bak(o, &b) && b.for_crc == new_crc) return;
     (void)o->ext_erase(OTA_EXT_BAK_HDR);                 /* old backup invalid from here */
     if (!int_app_ok(o) || (size = int_used_size(o)) < 8u) return;   /* nothing to keep */
+    if (!crc_range(o->int_read, o->kick, o->app_base, size, &src_crc)) return;
 
     for (off = 0; off < size; off += BLK) {
         uint32_t n = (size - off) > BLK ? BLK : (size - off);
@@ -102,7 +103,8 @@ static void ensure_backup(const boot_ops_t *o, uint32_t new_crc)
         if (!o->int_read(o->app_base + off, s_buf, n) || !o->ext_program(OTA_EXT_BACKUP + off, s_buf, n)) return;
         if ((off & 0x3FFFu) == 0u) o->kick();
     }
-    if (!crc_range(o->ext_read, o->kick, OTA_EXT_BACKUP, size, &crc)) return;
+    /* the copy must match the running application, or there is no backup */
+    if (!crc_range(o->ext_read, o->kick, OTA_EXT_BACKUP, size, &crc) || crc != src_crc) return;
     b.magic = OTA_BAK_MAGIC;
     b.size = size;
     b.crc = crc;

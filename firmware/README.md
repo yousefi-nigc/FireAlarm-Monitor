@@ -218,6 +218,21 @@ git checkout -- firmware/cubemx/Projects
 2. `firmware/cubemx/Projects/MDK-ARM/FAM-GW.uvprojx` را باز کنید، Build و **Download** بزنید.
    (Keil فقط سکتورهای برنامه را پاک می‌کند و Bootloader می‌ماند.)
 
+پیام‌های Bootloader در همان ترمینال سریال برنامه (PD8، 115200) پیش از شروع برنامه:
+
+| پیام | معنی |
+|---|---|
+| `BOOT: FAM-GW bootloader 1.1` | Bootloader اجرا شد |
+| `BOOT: flash EF4017, no update` | فلش خارجی (W25Q64) جواب داد؛ به‌روزرسانی در انتظار نیست |
+| `update installed` / `trial boot of the new firmware` | نسخه جدید نصب شد / اجرای آزمایشی (تا تأیید سرور) |
+| `new firmware never confirmed: previous firmware restored` | Rollback انجام شد |
+| `external flash write/erase errors: ...` | نوشتن در فلش خارجی خطا داشت (سیم‌کشی، تغذیه 3V) |
+| `external flash not answering, updates skipped` | فلش خارجی جواب نمی‌دهد؛ برنامه فعلی بدون به‌روزرسانی اجرا می‌شود |
+| `BOOT: starting application` | پرش به برنامه اصلی |
+
+Bootloader با فلش خارجی آهسته کار می‌کند (SPI 1MHz، لبه‌های کند) و هر نوشتن را با خواندن دوباره بررسی می‌کند.
+پشتیبان فریمور فقط وقتی ثبت می‌شود که CRC نسخهٔ پشتیبان با فریمور در حال اجرا یکی باشد.
+
 ### انتشار نسخه جدید
 
 1. در `app/app_config.h` مقدار `APP_FW_VERSION` را بالا ببرید (مثلاً `0.2.0`).

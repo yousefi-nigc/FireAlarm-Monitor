@@ -66,6 +66,7 @@ static uint8_t f_ota_flash[FAKE_OTA_SIZE];
 static uint8_t f_bak_flash[FAKE_BAK_SIZE];
 static bool    f_flash_present = true;
 static uint8_t f_ca_flash[FL_SECTOR_SIZE];       /* CA entered on the web page */
+static bool    f_bak_silent_fault;               /* backup writes silently lose a bit */
 
 static void fake_flash_erase_all(void) { memset(f_flash, 0xFF, sizeof f_flash); memset(f_cfg_flash, 0xFF, sizeof f_cfg_flash); memset(f_ota_flash, 0xFF, sizeof f_ota_flash); memset(f_bak_flash, 0xFF, sizeof f_bak_flash); memset(f_ca_flash, 0xFF, sizeof f_ca_flash); }
 
@@ -94,6 +95,7 @@ bool fl_program(uint32_t addr, const void *buf, uint32_t len)
     uint32_t i;
     if (!m || (addr % FL_PAGE_SIZE) + len > FL_PAGE_SIZE) return false;
     for (i = 0; i < len; i++) m[i] &= p[i];      /* NOR: only 1 -> 0 */
+    if (f_bak_silent_fault && addr >= OTA_EXT_BACKUP && len) m[0] |= 0x01u;   /* bit not written, no error */
     return true;
 }
 bool fl_erase_sector(uint32_t addr)
@@ -745,6 +747,19 @@ static void test_rollback(void)
     ota_poll(f_now + OTA_TRIAL_TIMEOUT_MS);
     CHECK(f_reboots == reboots + 1);
     f_net = NET_CONNECTED;
+
+    /* backup copy silently corrupted: no backup header, so no rollback to a bad copy */
+    fake_flash_erase_all();
+    put_old_app();
+    download("1.1.5");
+    f_bak_silent_fault = true;
+    CHECK(boot_check_and_install(&k_boot) == BOOT_INSTALLED);
+    f_bak_silent_fault = false;
+    CHECK(f_bak_flash[0] == 0xFFu);                             /* backup not recorded */
+    (void)boot_check_and_install(&k_boot);
+    (void)boot_check_and_install(&k_boot);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_NOTHING);     /* nothing to roll back to */
+    CHECK(memcmp(f_int, g_img, IMG_SIZE) == 0);
 
     /* no previous application to back up: after the trial it simply stays */
     fake_flash_erase_all();

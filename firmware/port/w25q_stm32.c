@@ -379,6 +379,56 @@ static void write_test(void)
         bio_log("flash:   first page now has %u bytes not FF: %02X %02X %02X %02X %02X %02X %02X %02X\r\n",
                 ff, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]);
     }
+    /*
+     * Does a read with an address work? The SFDP table is fixed in the chip
+     * and starts with "SFDP" (53 46 44 50).
+     */
+    {
+        uint8_t h5[5] = { 0x5Au, 0, 0, 0, 0 }, s[8];
+
+        cs_low();
+        (void)tx(h5, 5);
+        (void)rx(s, 8);
+        cs_high();
+        bio_log("flash:   SFDP reads %02X %02X %02X %02X %02X %02X %02X %02X (expected 53 46 44 50 ...)\r\n",
+                s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]);
+    }
+    /*
+     * Does the chip really work on the cells? Sector erase keeps it busy for
+     * tens of ms (typ. 45), page program for hundreds of us (typ. 400).
+     */
+    {
+        uint8_t hdr[4], sr;
+        uint32_t t0, polls = 0;
+
+        (void)write_enable();
+        cmd_addr(CMD_SECTOR_ERASE, TEST_ADDR, hdr);
+        cs_low();
+        (void)tx(hdr, 4);
+        cs_high();
+        t0 = HAL_GetTick();
+        do {
+            sr = read_reg(CMD_READ_STATUS1);
+            polls++;
+        } while ((sr & SR1_BUSY) && (uint32_t)(HAL_GetTick() - t0) < TIMEOUT_ERASE_MS);
+        bio_log("flash:   erase kept the chip busy %lu ms (%lu status reads)\r\n",
+                (unsigned long)(HAL_GetTick() - t0), (unsigned long)polls);
+
+        (void)write_enable();
+        cmd_addr(CMD_PAGE_PROGRAM, TEST_ADDR, hdr);
+        cs_low();
+        (void)tx(hdr, 4);
+        (void)tx(w, FL_PAGE_SIZE);
+        cs_high();
+        polls = 0;
+        t0 = HAL_GetTick();
+        do {
+            sr = read_reg(CMD_READ_STATUS1);
+            polls++;
+        } while ((sr & SR1_BUSY) && (uint32_t)(HAL_GetTick() - t0) < TIMEOUT_PROGRAM_MS);
+        bio_log("flash:   program kept the chip busy for %lu status reads (one read is about 15 us)\r\n",
+                (unsigned long)polls);
+    }
 }
 
 bool fl_init(uint32_t *size_bytes)

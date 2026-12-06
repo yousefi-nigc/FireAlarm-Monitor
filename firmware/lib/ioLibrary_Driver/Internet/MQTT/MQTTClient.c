@@ -71,50 +71,61 @@ void MQTTClientInit(MQTTClient* c, Network* network, unsigned int command_timeou
 }
 
 
-static int decodePacket(MQTTClient* c, int* value, int timeout) {
-    unsigned char i;
-    int multiplier = 1;
-    int len = 0;
-    const int MAX_NO_OF_REMAINING_LENGTH_BYTES = 4;
+/* FAM: once the first byte of a packet has arrived, the rest is read with its
+ * own timer. The caller's timer (1 ms in MQTTYield) is too short for a 1 KB
+ * firmware chunk that arrives in several TCP segments or TLS records; the
+ * original code then went on reading the rest of the packet as new packets. */
+#define PACKET_REST_MS   1000     /* below the 1.6 s external watchdog */
+#define READ_BROKEN      (-2)     /* packet started but incomplete or too big */
 
-    *value = 0;
-    do {
-        int rc = MQTTPACKET_READ_ERROR;
-
-        if (++len > MAX_NO_OF_REMAINING_LENGTH_BYTES) {
-            rc = MQTTPACKET_READ_ERROR; /* bad data */
-            goto exit;
+static int read_full(MQTTClient* c, unsigned char* buf, int n, Timer* t) {
+    int got = 0;
+    while (got < n) {
+        int r = c->ipstack->mqttread(c->ipstack, buf + got, n - got, TimerLeftMS(t));
+        if (r < 0) {
+            return 0;                       /* connection or TLS error */
         }
-        rc = c->ipstack->mqttread(c->ipstack, &i, 1, timeout);
-        if (rc != 1) {
-            goto exit;
+        got += r;
+        if (got < n && TimerIsExpired(t)) {
+            return 0;
         }
-        *value += (i & 127) * multiplier;
-        multiplier *= 128;
-    } while ((i & 128) != 0);
-exit:
-    return len;
+    }
+    return 1;
 }
-
 
 static int readPacket(MQTTClient* c, Timer* timer) {
     int rc = FAILURE;
     MQTTHeader header = {0};
     int len = 0;
     int rem_len = 0;
+    int multiplier = 1;
+    unsigned char b;
+    Timer rest;
 
     /* 1. read the header byte.  This has the packet type in it */
     if (c->ipstack->mqttread(c->ipstack, c->readbuf, 1, TimerLeftMS(timer)) != 1) {
         goto exit;
     }
+    TimerInit(&rest);
+    TimerCountdownMS(&rest, PACKET_REST_MS);
+    rc = READ_BROKEN;
 
+    /* 2. read the remaining length (1 to 4 bytes) */
     len = 1;
-    /* 2. read the remaining length.  This is variable in itself */
-    decodePacket(c, &rem_len, TimerLeftMS(timer));
-    len += MQTTPacket_encode(c->readbuf + 1, rem_len); /* put the original remaining length back into the buffer */
+    do {
+        if (len > 4 || !read_full(c, &b, 1, &rest)) {
+            goto exit;
+        }
+        c->readbuf[len++] = b;
+        rem_len += (b & 127) * multiplier;
+        multiplier *= 128;
+    } while (b & 128);
 
-    /* 3. read the rest of the buffer using a callback to supply the rest of the data */
-    if (rem_len > 0 && (c->ipstack->mqttread(c->ipstack, c->readbuf + len, rem_len, TimerLeftMS(timer)) != rem_len)) {
+    /* 3. read the rest of the packet */
+    if ((size_t)(len + rem_len) > c->readbuf_size) {
+        goto exit;
+    }
+    if (rem_len > 0 && !read_full(c, c->readbuf + len, rem_len, &rest)) {
         goto exit;
     }
 
@@ -212,10 +223,15 @@ exit:
 
 int cycle(MQTTClient* c, Timer* timer) {
     // read the socket, see what work is due
-    unsigned short packet_type = readPacket(c, timer);
+    int read_rc = readPacket(c, timer);
+    unsigned short packet_type = (unsigned short)read_rc;
 
     int len = 0,
         rc = SUCCESSS;
+
+    if (read_rc == READ_BROKEN) {
+        return FAILURE;    // FAM: stream out of step, the session must be closed
+    }
 
     switch (packet_type) {
     case CONNACK:
@@ -327,7 +343,7 @@ int waitfor(MQTTClient* c, int packet_type, Timer* timer) {
         if (TimerIsExpired(timer)) {
             break;    // we timed out
         }
-    } while ((rc = cycle(c, timer)) != packet_type);
+    } while ((rc = cycle(c, timer)) != packet_type && rc != FAILURE);   // FAM: stop on a broken session
 
     return rc;
 }

@@ -163,6 +163,9 @@ DLLExport int MQTTDisconnect(MQTTClient* client);
 */
 DLLExport int MQTTYield(MQTTClient* client, int time);
 
+/* FAM: reason of the last failure (NULL if none), for the board log */
+extern const char *mqtt_fail_reason;
+
 #if defined(MQTT_TASK)
 /** MQTT start background thread for a client.  After this, MQTTYield should not be called.
     @param client - the client object to use

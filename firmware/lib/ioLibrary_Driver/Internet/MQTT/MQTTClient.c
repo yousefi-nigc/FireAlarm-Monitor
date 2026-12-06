@@ -26,12 +26,15 @@ static int getNextPacketId(MQTTClient *c) {
 }
 
 
+/* FAM: why the last operation failed, for the board log (NULL = no failure). */
+const char *mqtt_fail_reason;
+
 static int sendPacket(MQTTClient* c, int length, Timer* timer) {
     int rc = FAILURE,
         sent = 0;
 
     while (sent < length && !TimerIsExpired(timer)) {
-        rc = c->ipstack->mqttwrite(c->ipstack, &c->buf[sent], length, TimerLeftMS(timer));
+        rc = c->ipstack->mqttwrite(c->ipstack, &c->buf[sent], length - sent, TimerLeftMS(timer));   // FAM: was length
         if (rc < 0) { // there was an error writing the data
             break;
         }
@@ -42,6 +45,7 @@ static int sendPacket(MQTTClient* c, int length, Timer* timer) {
         rc = SUCCESSS;
     } else {
         rc = FAILURE;
+        mqtt_fail_reason = "send failed or timed out";
     }
     return rc;
 }
@@ -114,6 +118,7 @@ static int readPacket(MQTTClient* c, Timer* timer) {
     len = 1;
     do {
         if (len > 4 || !read_full(c, &b, 1, &rest)) {
+            mqtt_fail_reason = "incoming packet: length incomplete";
             goto exit;
         }
         c->readbuf[len++] = b;
@@ -123,9 +128,11 @@ static int readPacket(MQTTClient* c, Timer* timer) {
 
     /* 3. read the rest of the packet */
     if ((size_t)(len + rem_len) > c->readbuf_size) {
+        mqtt_fail_reason = "incoming packet larger than the receive buffer";
         goto exit;
     }
     if (rem_len > 0 && !read_full(c, c->readbuf + len, rem_len, &rest)) {
+        mqtt_fail_reason = "incoming packet: body incomplete";
         goto exit;
     }
 
@@ -244,6 +251,7 @@ int cycle(MQTTClient* c, Timer* timer) {
         int intQoS;
         if (MQTTDeserialize_publish(&msg.dup, &intQoS, &msg.retained, &msg.id, &topicName,
                                     (unsigned char * *)&msg.payload, (int *)&msg.payloadlen, c->readbuf, c->readbuf_size) != 1) {
+            mqtt_fail_reason = "bad PUBLISH packet";
             goto exit;
         }
         msg.qos = (enum QoS)intQoS;
@@ -257,7 +265,13 @@ int cycle(MQTTClient* c, Timer* timer) {
             if (len <= 0) {
                 rc = FAILURE;
             } else {
-                rc = sendPacket(c, len, timer);
+                /* FAM: own timer. The caller's (1 ms in MQTTYield) has often run out
+                 * after reading a 1 KB packet over SPI and TLS, and the ack was then
+                 * never sent: the session was dropped at every firmware chunk. */
+                Timer ack;
+                TimerInit(&ack);
+                TimerCountdownMS(&ack, c->command_timeout_ms);
+                rc = sendPacket(c, len, &ack);
             }
             if (rc == FAILURE) {
                 goto exit;    // there was a problem
@@ -272,7 +286,13 @@ int cycle(MQTTClient* c, Timer* timer) {
             rc = FAILURE;
         } else if ((len = MQTTSerialize_ack(c->buf, c->buf_size, PUBREL, 0, mypacketid)) <= 0) {
             rc = FAILURE;
-        } else if ((rc = sendPacket(c, len, timer)) != SUCCESSS) { // send the PUBREL packet
+        } else {
+            Timer ack;     // FAM: own timer, see PUBLISH above
+            TimerInit(&ack);
+            TimerCountdownMS(&ack, c->command_timeout_ms);
+            rc = sendPacket(c, len, &ack);
+        }
+        if (rc != SUCCESSS) { // send the PUBREL packet
             rc = FAILURE;    // there was a problem
         }
         if (rc == FAILURE) {
@@ -341,6 +361,7 @@ int waitfor(MQTTClient* c, int packet_type, Timer* timer) {
 
     do {
         if (TimerIsExpired(timer)) {
+            mqtt_fail_reason = "no reply from the server in time";
             break;    // we timed out
         }
     } while ((rc = cycle(c, timer)) != packet_type && rc != FAILURE);   // FAM: stop on a broken session

@@ -461,7 +461,12 @@ void net_poll(void)
     }
     if (s_mqtt.isconnected) {
         diag_stage(DIAG_NET_MQTT_YIELD);
-        if (MQTTYield(&s_mqtt, 1) != SUCCESS || getSn_SR(SOCK_MQTT) != SOCK_ESTABLISHED) {
+        mqtt_fail_reason = NULL;
+        if (MQTTYield(&s_mqtt, 1) != SUCCESS) {
+            bio_log("MQTT: closing, %s\r\n", mqtt_fail_reason ? mqtt_fail_reason : "receive failed");
+            mqtt_close();
+        } else if (getSn_SR(SOCK_MQTT) != SOCK_ESTABLISHED) {
+            bio_log("MQTT: closed by the server or network (socket 0x%02X)\r\n", getSn_SR(SOCK_MQTT));
             mqtt_close();
         }
     }
@@ -485,7 +490,9 @@ bool net_publish(const char *topic, const char *payload, size_t len)
     m.payload = (void *)payload;
     m.payloadlen = len;
     diag_stage(DIAG_NET_PUBLISH);
+    mqtt_fail_reason = NULL;
     if (MQTTPublish(&s_mqtt, topic, &m) != SUCCESS) {
+        bio_log("MQTT: publish failed, %s; closing\r\n", mqtt_fail_reason ? mqtt_fail_reason : "?");
         mqtt_close();
         s_state = NET_LINK_UP;
         diag_stage(DIAG_APP);

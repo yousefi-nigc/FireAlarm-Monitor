@@ -184,7 +184,10 @@ static void on_chunk(uint32_t id, uint32_t n, const uint8_t *p, size_t len)
         if (!fl_program(OTA_EXT_IMAGE + off + done, p + done, k)) { fail("flash write error"); return; }
     }
     o.retries = 0;
-    if (++o.chunk >= o.nchunks) {
+    if (++o.chunk % 32u == 0u && o.chunk < o.nchunks) {
+        bio_log("OTA %s: %lu of %lu chunks\r\n", o.version, (unsigned long)o.chunk, (unsigned long)o.nchunks);
+    }
+    if (o.chunk >= o.nchunks) {
         finish();
     } else {
         request_chunk();

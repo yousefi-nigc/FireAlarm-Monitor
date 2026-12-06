@@ -343,6 +343,42 @@ static void write_test(void)
     }
     bio_log("flash: write test %s (%u of %u bytes wrong)\r\n", (ok && diff == 0u) ? "OK" : "FAILED",
             ok ? diff : (unsigned)FL_PAGE_SIZE, (unsigned)FL_PAGE_SIZE);
+    if (ok && diff == 0u) {
+        return;
+    }
+    /*
+     * Where did the data go? Bytes 00 written one at a time (no read-back
+     * logic) at 8 addresses, then a look at what each address and its
+     * neighbours hold. Also: does the sector still read FF after an erase?
+     */
+    {
+        static const uint32_t off[] = { 0x000u, 0x001u, 0x002u, 0x010u, 0x080u, 0x100u, 0x400u, 0x800u };
+        uint8_t hdr[5], v;
+        unsigned k, ff = 0;
+
+        (void)fl_erase_sector(TEST_ADDR);
+        (void)fl_read(TEST_ADDR, r, FL_PAGE_SIZE);
+        for (i = 0; i < FL_PAGE_SIZE; i++) ff += (r[i] == 0xFFu) ? 1u : 0u;
+        bio_log("flash:   after erase %u of 256 bytes read FF\r\n", ff);
+        for (k = 0; k < sizeof off / sizeof off[0]; k++) {
+            (void)wait_ready(TIMEOUT_ERASE_MS);
+            (void)write_enable();
+            cmd_addr(CMD_PAGE_PROGRAM, TEST_ADDR + off[k], hdr);
+            hdr[4] = 0x00u;
+            cs_low();
+            (void)tx(hdr, 5);
+            cs_high();
+            (void)wait_ready(TIMEOUT_PROGRAM_MS);
+            (void)fl_read(TEST_ADDR + off[k], &v, 1);
+            bio_log("flash:   byte 00 at +%03lX reads %02X (status %02X)\r\n",
+                    (unsigned long)off[k], v, read_reg(CMD_READ_STATUS1));
+        }
+        (void)fl_read(TEST_ADDR, r, FL_PAGE_SIZE);
+        ff = 0;
+        for (i = 0; i < FL_PAGE_SIZE; i++) ff += (r[i] != 0xFFu) ? 1u : 0u;
+        bio_log("flash:   first page now has %u bytes not FF: %02X %02X %02X %02X %02X %02X %02X %02X\r\n",
+                ff, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]);
+    }
 }
 
 bool fl_init(uint32_t *size_bytes)
@@ -464,6 +500,10 @@ static bool program_chunk(uint32_t addr, const uint8_t *src, uint32_t n)
     }
     LOG_ERR("flash: program at %06lX failed: %u ignored by the chip, %u read back wrong\r\n",
             (unsigned long)addr, rej, bad);
+    if (bad) {
+        LOG_ERR("flash:   expected %02X %02X %02X %02X, read %02X %02X %02X %02X\r\n",
+                old[0], old[1], old[2], old[3], rd[0], rd[1], rd[2], rd[3]);
+    }
     return false;
 }
 

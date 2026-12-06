@@ -6,7 +6,7 @@
 #ifndef APP_CONFIG_H
 #define APP_CONFIG_H
 
-#define APP_FW_VERSION          "0.3.1"
+#define APP_FW_VERSION          "0.3.2"
 
 /* Bench test of the automatic rollback. 1 = this firmware never connects to
  * the server and ends its trial after 2 minutes (not 15), so after 3 restarts

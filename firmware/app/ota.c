@@ -234,6 +234,20 @@ static void consider_update(const char *js)
 
 /* ------------------------------------------------------------------- API */
 
+/* Change the header state byte and check that the chip really holds it. */
+static bool set_state(uint8_t v)
+{
+    unsigned t;
+    uint8_t rd = 0;
+
+    for (t = 0; t < 3u; t++) {
+        (void)fl_program(OTA_EXT_HDR + OTA_STATE_OFFSET, &v, 1);
+        if (fl_read(OTA_EXT_HDR + OTA_STATE_OFFSET, &rd, 1) && rd == v) return true;
+    }
+    bio_log("OTA: state byte not saved (wanted %02X, flash holds %02X)\r\n", v, rd);
+    return false;
+}
+
 void ota_init(void)
 {
     ota_hdr_t h;
@@ -249,6 +263,11 @@ void ota_init(void)
         o.trial = true;
         o.t_boot = bio_millis();
         bio_log("OTA: new firmware on trial, must reach the server\r\n");
+    } else if (h.state == OTA_ST_INSTALLED) {
+        /* an update was on trial, but different firmware was loaded by cable since:
+           end the trial so the bootloader does not restore the old backup over it */
+        bio_log("OTA: %s on trial was replaced by cable with %s, trial cancelled\r\n", h.version, APP_FW_VERSION);
+        (void)set_state(OTA_ST_CONFIRMED);
     } else if (h.state == OTA_ST_ROLLED_BACK || h.state == OTA_ST_RB_REPORTED) {
         snprintf(o.blocked, sizeof o.blocked, "%s", h.version);
         o.report_rollback = h.state == OTA_ST_ROLLED_BACK;
@@ -267,18 +286,19 @@ void ota_on_connect(void)
     n = snprintf(b, sizeof b, "{\"current_fw_title\":\"%s\",\"current_fw_version\":\"%s\"%s}",
                  OTA_TITLE, APP_FW_VERSION, o.report_updated ? ",\"fw_state\":\"UPDATED\"" : "");
     if (n > 0 && net_publish(APP_TOPIC_TELEMETRY, b, (size_t)n) && o.report_updated) {
-        static const uint8_t confirmed = OTA_ST_CONFIRMED;
-        (void)fl_program(OTA_EXT_HDR + OTA_STATE_OFFSET, &confirmed, 1);
-        o.report_updated = false;
-        o.trial = false;
-        bio_log("OTA: running new firmware %s, confirmed\r\n", APP_FW_VERSION);
+        o.trial = false;                   /* the server was reached: no trial restart */
+        if (set_state(OTA_ST_CONFIRMED)) {
+            o.report_updated = false;
+            bio_log("OTA: running new firmware %s, confirmed\r\n", APP_FW_VERSION);
+        } else {
+            bio_log("OTA: confirmation of %s not saved, retrying at the next connection\r\n", APP_FW_VERSION);
+        }
     }
     if (o.report_rollback) {
-        static const uint8_t reported = OTA_ST_RB_REPORTED;
         char why[64];
         snprintf(why, sizeof why, "rolled back: %s did not reach the server", o.blocked);
         publish_state("FAILED", why);
-        (void)fl_program(OTA_EXT_HDR + OTA_STATE_OFFSET, &reported, 1);
+        (void)set_state(OTA_ST_RB_REPORTED);
         o.report_rollback = false;
     }
     (void)net_publish(TOPIC_ATTR_REQ, FW_KEYS, sizeof FW_KEYS - 1u);

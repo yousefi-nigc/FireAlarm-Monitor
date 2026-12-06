@@ -761,6 +761,18 @@ static void test_rollback(void)
     CHECK(boot_check_and_install(&k_boot) == BOOT_NOTHING);     /* nothing to roll back to */
     CHECK(memcmp(f_int, g_img, IMG_SIZE) == 0);
 
+    /* update on trial, then other firmware loaded by cable: the trial is cancelled,
+       the bootloader must not restore the old backup over the cable firmware */
+    fake_flash_erase_all();
+    put_old_app();
+    download("1.1.7");
+    CHECK(boot_check_and_install(&k_boot) == BOOT_INSTALLED);
+    ota_init();                                   /* runs APP_FW_VERSION, not 1.1.7 */
+    CHECK(ota_state_byte() == OTA_ST_CONFIRMED);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_NOTHING);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_NOTHING);
+    CHECK(boot_check_and_install(&k_boot) == BOOT_NOTHING);     /* no rollback */
+
     /* no previous application to back up: after the trial it simply stays */
     fake_flash_erase_all();
     memset(f_int, 0xFF, sizeof f_int);

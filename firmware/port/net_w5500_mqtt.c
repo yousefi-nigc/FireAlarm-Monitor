@@ -106,8 +106,12 @@ static void mqtt_try_connect(void)
     MQTTPacket_connectData opt = MQTTPacket_connectData_initializer;
 
 #if APP_TEST_ROLLBACK
-    bio_log("TEST BUILD (APP_TEST_ROLLBACK): not connecting to the server\r\n");
-    return;
+    {
+        static bool said;
+        if (!said) bio_log("TEST BUILD (APP_TEST_ROLLBACK): not connecting to the server\r\n");
+        said = true;
+        return;
+    }
 #endif
 
     NewNetwork(&s_net, SOCK_MQTT);

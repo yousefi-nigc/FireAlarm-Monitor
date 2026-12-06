@@ -6,12 +6,12 @@
 #ifndef APP_CONFIG_H
 #define APP_CONFIG_H
 
-#define APP_FW_VERSION          "0.3.2"
+#define APP_FW_VERSION          "0.9.0"
 
 /* Bench test of the automatic rollback. 1 = this firmware never connects to
  * the server and ends its trial after 2 minutes (not 15), so after 3 restarts
  * the bootloader must restore the previous version. Never 1 in a real build. */
-#define APP_TEST_ROLLBACK       0
+#define APP_TEST_ROLLBACK       1
 
 /* Inputs: 8 isolated inputs + tamper switch as channel 8 */
 #define APP_NUM_INPUTS          8u

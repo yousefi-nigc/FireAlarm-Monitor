@@ -58,6 +58,21 @@ static MQTTClient    s_mqtt;
 static unsigned char s_tx[512], s_rx[1400];   /* rx holds a 1 KB firmware chunk + header */
 static net_rx_cb_t   s_rx_cb;
 
+/* Incoming messages are copied here and handed to the application only after
+ * MQTTYield() returns. Handling them inside the MQTT library is not safe:
+ * the library then sends the PUBACK with the 1 ms yield timer, which has
+ * expired if the handler took longer (a flash write, a publish), and the
+ * session is dropped. A publish from inside the handler would also re-enter
+ * the library while it still uses its receive buffer. */
+#define RXQ_SLOTS 3u
+static struct {
+    uint16_t tlen, plen;
+    char     data[sizeof s_rx];
+} s_rxq[RXQ_SLOTS];
+static uint8_t  s_rxq_head, s_rxq_count;
+static uint32_t s_rxq_dropped;
+static void deliver_queued(void);
+
 /* ------------------------------------------------- W5500 SPI callbacks */
 
 static void cs_sel(void)   { HAL_GPIO_WritePin(W5500_CS_GPIO_Port, W5500_CS_Pin, GPIO_PIN_RESET); }
@@ -452,6 +467,7 @@ void net_poll(void)
     }
     s_state = s_mqtt.isconnected ? NET_CONNECTED : NET_LINK_UP;
     diag_stage(DIAG_APP);
+    deliver_queued();
 }
 
 net_state_t net_state(void) { return s_state; }
@@ -481,9 +497,36 @@ bool net_publish(const char *topic, const char *payload, size_t len)
 
 static void on_message(MessageData *md)
 {
-    if (s_rx_cb != NULL) {
-        s_rx_cb(md->topicName->lenstring.data, (size_t)md->topicName->lenstring.len,
-                (const uint8_t *)md->message->payload, md->message->payloadlen);
+    size_t tl = (size_t)md->topicName->lenstring.len, pl = md->message->payloadlen;
+    unsigned slot;
+
+    if (s_rxq_count >= RXQ_SLOTS || tl + pl > sizeof s_rxq[0].data) {
+        s_rxq_dropped++;
+        return;
+    }
+    slot = (s_rxq_head + s_rxq_count) % RXQ_SLOTS;
+    memcpy(s_rxq[slot].data, md->topicName->lenstring.data, tl);
+    memcpy(s_rxq[slot].data + tl, md->message->payload, pl);
+    s_rxq[slot].tlen = (uint16_t)tl;
+    s_rxq[slot].plen = (uint16_t)pl;
+    s_rxq_count++;
+}
+
+/* Hand queued messages to the application, outside the MQTT library. */
+static void deliver_queued(void)
+{
+    if (s_rxq_dropped) {
+        bio_log("MQTT: %lu incoming message(s) dropped, queue full\r\n", (unsigned long)s_rxq_dropped);
+        s_rxq_dropped = 0;
+    }
+    while (s_rxq_count) {
+        unsigned slot = s_rxq_head;
+        s_rxq_head = (uint8_t)((s_rxq_head + 1u) % RXQ_SLOTS);
+        s_rxq_count--;
+        if (s_rx_cb != NULL) {
+            s_rx_cb(s_rxq[slot].data, s_rxq[slot].tlen,
+                    (const uint8_t *)s_rxq[slot].data + s_rxq[slot].tlen, s_rxq[slot].plen);
+        }
     }
 }
 

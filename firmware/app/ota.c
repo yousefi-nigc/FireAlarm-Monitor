@@ -196,6 +196,7 @@ static void consider_update(const char *js)
     char title[24], ver[16], algo[12], cks[16];
     uint32_t size, c;
 
+    algo[0] = '\0';
     if (!json_str(js, "fw_title", title, sizeof title) || !json_str(js, "fw_version", ver, sizeof ver)) return;
     if (strcmp(ver, APP_FW_VERSION) == 0) return;               /* already running it */
     if (o.blocked[0] != '\0' && strcmp(ver, o.blocked) == 0) return;   /* rolled back before */
@@ -207,7 +208,9 @@ static void consider_update(const char *js)
     snprintf(o.version, sizeof o.version, "%s", ver);
     if (strcmp(title, OTA_TITLE) != 0) { fail("wrong firmware title"); return; }
     if (!json_str(js, "fw_checksum_algorithm", algo, sizeof algo) || strcmp(algo, "CRC32") != 0) {
-        fail("use checksum algorithm CRC32"); return;
+        static char why[48];
+        snprintf(why, sizeof why, "use checksum algorithm CRC32 (got %s)", algo[0] ? algo : "none");
+        fail(why); return;
     }
     if (!json_str(js, "fw_checksum", cks, sizeof cks) || !parse_hex32(cks, &c)) { fail("bad checksum"); return; }
     if (!json_uint(js, "fw_size", &size) || size < 8u || size > OTA_APP_MAX_SIZE) { fail("bad size"); return; }

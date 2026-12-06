@@ -499,7 +499,7 @@ static void test_ota(void)
     CHECK(f_log[0] == '\0' && !ota_busy());
 
     /* full download of a new version (checksum in little-endian hex, as some servers send it) */
-    attrs(OTA_TITLE, "0.2.0", IMG_SIZE, cks_le, "CRC32");
+    attrs(OTA_TITLE, "0.2.0-t", IMG_SIZE, cks_le, "CRC32");
     CHECK(ota_busy() && strstr(f_log, "DOWNLOADING") != NULL);
     CHECK(serve_chunks(20) == 6);                         /* 6000 bytes = 6 chunks */
     CHECK(!ota_busy());
@@ -507,7 +507,7 @@ static void test_ota(void)
     CHECK(strstr(f_log, "FAILED") == NULL);
     CHECK(ota_reboot_pending(&t));
     memcpy(&h, f_ota_flash, sizeof h);
-    CHECK(h.magic == OTA_MAGIC && h.size == IMG_SIZE && h.crc == crc && strcmp(h.version, "0.2.0") == 0);
+    CHECK(h.magic == OTA_MAGIC && h.size == IMG_SIZE && h.crc == crc && strcmp(h.version, "0.2.0-t") == 0);
     CHECK(h.state == OTA_ST_READY);
 
     /* bootloader installs it */

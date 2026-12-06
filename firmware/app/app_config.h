@@ -6,7 +6,7 @@
 #ifndef APP_CONFIG_H
 #define APP_CONFIG_H
 
-#define APP_FW_VERSION          "0.1.1"
+#define APP_FW_VERSION          "0.2.0"
 
 /* Inputs: 8 isolated inputs + tamper switch as channel 8 */
 #define APP_NUM_INPUTS          8u

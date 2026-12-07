@@ -1,0 +1,19 @@
+FAM-PROTO v0.1 - PCB + parts + assembly (PCBA)
+===============================================
+
+Board:  2 layers, 100 x 100 mm, FR4 1.6 mm, 1 oz copper, HASL lead-free, green mask, white silk.
+        Min. hole 0.3 mm, min. track/space 0.2 mm.  Gerbers: FAM-PROTO_gerbers.zip
+Parts:  all on the TOP side.  113 parts, see FAM-PROTO_BOM.csv ("What to buy" column).
+        Equivalent parts are fine where the description says "or equivalent".
+Place:  FAM-PROTO_CPL.csv, mm, origin = bottom-left corner of the board, rotation in degrees.
+        Please check rotation and polarity against FAM-PROTO_assembly_names.pdf before soldering
+        (diodes, LEDs, tantalum and electrolytic capacitors, U1xx optocouplers, ICs: pin 1 dot).
+
+Fit everything in the BOM, including the through-hole parts (terminal blocks, pin headers,
+6x6 switches).  Put the 2 jumper caps on JP1 and JP2 loosely in the bag, NOT on the pins.
+Mounting holes H1-H4: nothing to fit.
+NOT on this board: the STM32F4DISCOVERY and the W5500 Ethernet module (the customer has them).
+
+Checks after assembly (if you can):
+  - no short between +24V (J1 pin 1) and 0V, between +5V and GND, between +3V3 and GND;
+  - 24 V on J1 with current limit 100 mA: LED1 on, about 5 V on J9 pin 10, 3.3 V on J7 pin 1.

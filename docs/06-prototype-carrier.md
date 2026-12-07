@@ -81,7 +81,7 @@ J1(+24V) → F1 (PTC 0.5A) → D1 (SS34) → [+24V_P] ─┬─ D2 (TVS SMBJ33A�
 U5: EN ← R3 100k از +24V_P ؛ CB ↔ C4 100nF ↔ SW ؛ SW → L1 33uH → [+5V] ؛ D3 SS16 از GND به SW
     FB ← تقسیم R1 56.2k (از +5V) و R2 10k (به GND) ؛ خروجی C5، C6 22uF
 [+5V] → U6 AMS1117-3.3 → [+3V3] ؛ C7 10uF ورودی ، C8 22uF تانتالیوم + C9 100nF خروجی
-[+3V3] → R4 1k → LED1 سبز (PWR) → GND
+[+3V3] → R4 330R → LED1 سبز (PWR) → GND
 [+5V] → JP2 → [DISCO_5V] (پیش‌فرض باز)
 ```
 

@@ -5,6 +5,8 @@ Board:  2 layers, 100 x 100 mm, FR4 1.6 mm, 1 oz copper, HASL lead-free, green m
         Min. hole 0.3 mm, min. track/space 0.2 mm.  Gerbers: FAM-PROTO_gerbers.zip
 Parts:  all on the TOP side.  113 parts, see FAM-PROTO_BOM.csv ("What to buy" column).
         Equivalent parts are fine where the description says "or equivalent".
+        Capacitors: a HIGHER voltage rating is always fine (same capacitance, same size);
+        never a lower one.  Ceramic: X5R or X7R, not Y5V.
 Place:  FAM-PROTO_CPL.csv, mm, origin = bottom-left corner of the board, rotation in degrees.
         Please check rotation and polarity against FAM-PROTO_assembly_names.pdf before soldering
         (diodes, LEDs, tantalum and electrolytic capacitors, U1xx optocouplers, ICs: pin 1 dot).

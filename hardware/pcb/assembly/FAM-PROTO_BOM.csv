@@ -4,8 +4,7 @@ C8,1,22uF 10V Tantalum,CP_EIA-3528-21_Kemet-B,SMD,"Tantalum 22 uF 10 V, case B (
 C1,1,100uF 50V,CP_Elec_8x10,SMD,"Aluminium electrolytic SMD 100 uF 50 V, 8x10 mm"
 C4 C9 C30 C111 C112 C113 C114 C115 C116 C117 C118 C33 CB1 CT1 CF1 C12 CW2,17,100nF,C_0603_1608Metric,SMD,MLCC 100nF 50 V X7R 0603
 C3,1,100nF 100V,C_0805_2012Metric,SMD,MLCC 100 nF 100 V X7R 0805
-CW1,1,10uF,C_0805_2012Metric,SMD,MLCC 10uF 16 V X5R 0805
-C7,1,10uF 10V,C_0805_2012Metric,SMD,MLCC 10 uF 10 V X5R 0805
+C7 CW1,2,10uF,C_0805_2012Metric,SMD,MLCC 10 uF 16 V X5R or X7R 0805
 C5 C6,2,22uF 10V X7R,C_1206_3216Metric,SMD,MLCC 22 uF 10 V X7R (or X5R) 1206
 C2,1,2.2uF 100V X7R,C_1210_3225Metric,SMD,MLCC 2.2 uF 100 V X7R 1210
 D3,1,SS16,D_SMA,SMD,"Schottky diode 1 A 60 V, SMA"
@@ -18,8 +17,7 @@ LED1,1,Green,LED_0805_2012Metric,SMD,LED green 0805
 LED101 LED102 LED103 LED104 LED105 LED106 LED107 LED108,8,Red,LED_0805_2012Metric,SMD,LED red 0805
 L1,1,33uH >=1A,L_Bourns-SRN6028,SMD,"Power inductor 33 uH, Isat >= 1 A, 6x6 mm (Bourns SRN6028-330M)"
 R3 R30,2,100k,R_0603_1608Metric,SMD,Resistor 100k 1% 0.1 W 0603
-R31 R111 R112 R113 R114 R115 R116 R117 R118 RB1 RT1 RF1 RF2 RF3 RW1 RW2 RW3,17,10k,R_0603_1608Metric,SMD,Resistor 10k 1% 0.1 W 0603
-R2,1,10k 1%,R_0603_1608Metric,SMD,Resistor 10k 1% 0.1 W 0603
+R2 R31 R111 R112 R113 R114 R115 R116 R117 R118 RB1 RT1 RF1 RF2 RF3 RW1 RW2 RW3,18,10k,R_0603_1608Metric,SMD,Resistor 10k 1% 0.1 W 0603
 R4,1,1k,R_0603_1608Metric,SMD,Resistor 1k 1% 0.1 W 0603
 RS1 RS2 RS3 RS4 RS5 RS6 RS7 RS8,8,33R,R_0603_1608Metric,SMD,Resistor 33R 1% 0.1 W 0603
 R7 R8,2,4.7k,R_0603_1608Metric,SMD,Resistor 4.7k 1% 0.1 W 0603
@@ -35,7 +33,6 @@ JP2 JP1,2,Jumper 2p,PinHeader_1x02_P2.54mm_Vertical,THT,Pin header 1x2 male 2.54
 J7,1,UART header,PinHeader_1x04_P2.54mm_Vertical,THT,Pin header 1x4 male 2.54 mm
 J9,1,W5500 module header,PinHeader_2x05_P2.54mm_Vertical,THT,"Pin header 2x5 male 2.54 mm, vertical"
 J10,1,To STM32F4DISCOVERY,PinHeader_2x16_P2.54mm_Vertical,THT,"Pin header 2x16 male 2.54 mm, vertical"
-SW1,1,Factory,SW_PUSH_6mm,THT,"Tactile switch 6x6 mm THT, 4 pins"
-SW2,1,Reset,SW_PUSH_6mm,THT,"Tactile switch 6x6 mm THT, 4 pins"
+SW2 SW1,2,Reset / Factory,SW_PUSH_6mm,THT,"Tactile switch 6x6 mm THT, 4 pins"
 J1 J5,2,Terminal 2p,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",THT,"Screw terminal block 2 pins, pitch 5.08 mm, horizontal (Phoenix MKDS 1,5/2-5,08 or KF128/DG128-5.08 equivalent)"
 J3 J4,2,Terminal 8p,"TerminalBlock_Phoenix_MKDS-1,5-8-5.08_1x08_P5.08mm_Horizontal",THT,"Screw terminal block 8 pins, pitch 5.08 mm, horizontal (Phoenix MKDS 1,5/8-5,08 or 4x KF128-2P side-by-side)"

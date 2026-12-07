@@ -47,7 +47,8 @@ SPEC = {
     "33uH >=1A": "Power inductor 33 uH, Isat >= 1 A, 6x6 mm (Bourns SRN6028-330M)",
     "22uF 10V X7R": "MLCC 22 uF 10 V X7R (or X5R) 1206",
     "AMS1117-3.3": "LDO 3.3 V 1 A, SOT-223 (AMS1117-3.3)",
-    "10uF 10V": "MLCC 10 uF 10 V X5R 0805",
+    "10uF 10V": "MLCC 10 uF 16 V X5R or X7R 0805",
+    "10uF": "MLCC 10 uF 16 V X5R or X7R 0805",
     "22uF 10V Tantalum": "Tantalum 22 uF 10 V, case B (3528), e.g. Kemet T491B226K010AT",
     "100uF 6.3V Tantalum": "Tantalum 100 uF 6.3 V, case B (3528), e.g. Kemet T491B107M006AT",
     "Green": "LED green 0805",
@@ -94,11 +95,14 @@ def bom():
         if ref.startswith("H"):
             continue                                  # mounting holes: nothing to fit
         fpn = gen_kicad.kicad_part(ref)[1].split(":")[1]
-        groups.setdefault((value, fpn), []).append(ref)
+        groups.setdefault((spec(value, fpn), fpn), []).append((ref, value))
     rows = []
-    for (value, fpn), refs in groups.items():
+    for (what, fpn), items in groups.items():          # same part to buy -> one line
         kind = "THT" if any(k in fpn for k in ("PinHeader", "TerminalBlock", "SW_PUSH")) else "SMD"
-        rows.append([" ".join(refs), len(refs), value, fpn, kind, spec(value, fpn)])
+        values = list(dict.fromkeys(v for _, v in items))
+        heads = list(dict.fromkeys(v.split()[0] for v in values))
+        value = values[0] if len(values) == 1 else heads[0] if len(heads) == 1 else " / ".join(values)
+        rows.append([" ".join(r for r, _ in items), len(items), value, fpn, kind, what])
     rows.sort(key=lambda r: (r[4], r[3], r[2]))
     path = os.path.join(OUT, "FAM-PROTO_BOM.csv")
     with open(path, "w", newline="", encoding="utf-8-sig") as fh:          # BOM mark: Excel opens it right
@@ -149,6 +153,8 @@ Board:  2 layers, 100 x 100 mm, FR4 1.6 mm, 1 oz copper, HASL lead-free, green m
         Min. hole 0.3 mm, min. track/space 0.2 mm.  Gerbers: FAM-PROTO_gerbers.zip
 Parts:  all on the TOP side.  {n} parts, see FAM-PROTO_BOM.csv ("What to buy" column).
         Equivalent parts are fine where the description says "or equivalent".
+        Capacitors: a HIGHER voltage rating is always fine (same capacitance, same size);
+        never a lower one.  Ceramic: X5R or X7R, not Y5V.
 Place:  FAM-PROTO_CPL.csv, mm, origin = bottom-left corner of the board, rotation in degrees.
         Please check rotation and polarity against FAM-PROTO_assembly_names.pdf before soldering
         (diodes, LEDs, tantalum and electrolytic capacitors, U1xx optocouplers, ICs: pin 1 dot).

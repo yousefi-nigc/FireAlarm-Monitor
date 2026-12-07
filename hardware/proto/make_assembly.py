@@ -68,13 +68,18 @@ SPEC = {
 }
 
 
-def spec(value, fp):
+# Resistors that must be 1 %: buck output divider (5 V) and the 24 V measuring divider.
+# All others are fine with 5 %.
+PRECISE = {"R1", "R2", "R30", "R31"}
+
+
+def spec(value, fp, ref=""):
     if value in SPEC:
         return SPEC[value]
     size = fp.split("_")[1] if fp.startswith(("R_", "C_")) else ""
     if fp.startswith("R_"):
         watt = "0.25 W" if size == "1206" else "0.1 W"
-        tol = "1%"
+        tol = "1%" if ref in PRECISE else "5% (1% also fine)"
         return f"Resistor {value.replace(' 1%', '')} {tol} {watt} {size}"
     if fp.startswith("C_"):
         volt = "16 V X5R" if "uF" in value else "50 V X7R"
@@ -95,7 +100,7 @@ def bom():
         if ref.startswith("H"):
             continue                                  # mounting holes: nothing to fit
         fpn = gen_kicad.kicad_part(ref)[1].split(":")[1]
-        groups.setdefault((spec(value, fpn), fpn), []).append((ref, value))
+        groups.setdefault((spec(value, fpn, ref), fpn), []).append((ref, value))
     rows = []
     for (what, fpn), items in groups.items():          # same part to buy -> one line
         kind = "THT" if any(k in fpn for k in ("PinHeader", "TerminalBlock", "SW_PUSH")) else "SMD"

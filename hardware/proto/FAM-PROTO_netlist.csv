@@ -222,17 +222,25 @@ R7,2,2,I2C_SCL,4 Memory and MAC
 R8,1,1,+3V3,4 Memory and MAC
 R8,2,2,I2C_SDA,4 Memory and MAC
 RF1,1,1,+3V3,4 Memory and MAC
-RF1,2,2,FLASH_CS,4 Memory and MAC
+RF1,2,2,FLASH_CS_D,4 Memory and MAC
 RF2,1,1,+3V3,4 Memory and MAC
 RF2,2,2,N_WP,4 Memory and MAC
 RF3,1,1,+3V3,4 Memory and MAC
 RF3,2,2,N_HOLD,4 Memory and MAC
-U3,1,/CS,FLASH_CS,4 Memory and MAC
-U3,2,DO,FLASH_MISO,4 Memory and MAC
+RS1,1,1,FLASH_SCK,4 Memory and MAC
+RS1,2,2,FLASH_SCK_D,4 Memory and MAC
+RS2,1,1,FLASH_MOSI,4 Memory and MAC
+RS2,2,2,FLASH_MOSI_D,4 Memory and MAC
+RS3,1,1,FLASH_CS,4 Memory and MAC
+RS3,2,2,FLASH_CS_D,4 Memory and MAC
+RS4,1,1,FLASH_MISO,4 Memory and MAC
+RS4,2,2,FLASH_MISO_D,4 Memory and MAC
+U3,1,/CS,FLASH_CS_D,4 Memory and MAC
+U3,2,DO,FLASH_MISO_D,4 Memory and MAC
 U3,3,/WP,N_WP,4 Memory and MAC
 U3,4,GND,GND,4 Memory and MAC
-U3,5,DI,FLASH_MOSI,4 Memory and MAC
-U3,6,CLK,FLASH_SCK,4 Memory and MAC
+U3,5,DI,FLASH_MOSI_D,4 Memory and MAC
+U3,6,CLK,FLASH_SCK_D,4 Memory and MAC
 U3,7,/HOLD,N_HOLD,4 Memory and MAC
 U3,8,VCC,+3V3,4 Memory and MAC
 U4,1,SCL,I2C_SCL,4 Memory and MAC
@@ -240,20 +248,33 @@ U4,2,VSS,GND,4 Memory and MAC
 U4,3,SDA,I2C_SDA,4 Memory and MAC
 U4,4,VCC,+3V3,4 Memory and MAC
 U4,5,NC,(not connected),4 Memory and MAC
-CW1,1,1,+3V3,5 Ethernet module
+CW1,1,1,W5500_VCC,5 Ethernet module
 CW1,2,2,GND,5 Ethernet module
-CW2,1,1,+3V3,5 Ethernet module
+CW2,1,1,W5500_VCC,5 Ethernet module
 CW2,2,2,GND,5 Ethernet module
-J9,1,3V3,+3V3,5 Ethernet module
+CW3,+,+,W5500_VCC,5 Ethernet module
+CW3,-,-,GND,5 Ethernet module
+J9,1,VCC,W5500_VCC,5 Ethernet module
 J9,2,GND,GND,5 Ethernet module
-J9,3,SCLK,W5500_SCK,5 Ethernet module
-J9,4,MISO,W5500_MISO,5 Ethernet module
-J9,5,MOSI,W5500_MOSI,5 Ethernet module
-J9,6,SCSn,W5500_CS,5 Ethernet module
+J9,3,SCLK,W5500_SCK_D,5 Ethernet module
+J9,4,MISO,W5500_MISO_D,5 Ethernet module
+J9,5,MOSI,W5500_MOSI_D,5 Ethernet module
+J9,6,SCSn,W5500_CS_D,5 Ethernet module
 J9,7,INTn,W5500_INT,5 Ethernet module
 J9,8,RSTn,W5500_RST,5 Ethernet module
+JP3,1,3V3,+3V3,5 Ethernet module
+JP3,2,C,W5500_VCC,5 Ethernet module
+JP3,3,5V,+5V,5 Ethernet module
+RS5,1,1,W5500_SCK,5 Ethernet module
+RS5,2,2,W5500_SCK_D,5 Ethernet module
+RS6,1,1,W5500_MOSI,5 Ethernet module
+RS6,2,2,W5500_MOSI_D,5 Ethernet module
+RS7,1,1,W5500_CS,5 Ethernet module
+RS7,2,2,W5500_CS_D,5 Ethernet module
+RS8,1,1,W5500_MISO,5 Ethernet module
+RS8,2,2,W5500_MISO_D,5 Ethernet module
 RW1,1,1,+3V3,5 Ethernet module
-RW1,2,2,W5500_CS,5 Ethernet module
+RW1,2,2,W5500_CS_D,5 Ethernet module
 RW2,1,1,+3V3,5 Ethernet module
 RW2,2,2,W5500_INT,5 Ethernet module
 RW3,1,1,+3V3,5 Ethernet module
@@ -262,28 +283,28 @@ J10,1,5V,DISCO_5V,6 Discovery interface
 J10,2,GND,GND,6 Discovery interface
 J10,3,GND,GND,6 Discovery interface
 J10,4,GND,GND,6 Discovery interface
-J10,5,PA4,W5500_CS,6 Discovery interface
-J10,6,PA5,W5500_SCK,6 Discovery interface
-J10,7,PA6,W5500_MISO,6 Discovery interface
-J10,8,PA7,W5500_MOSI,6 Discovery interface
-J10,9,PC4,W5500_INT,6 Discovery interface
-J10,10,PC5,W5500_RST,6 Discovery interface
-J10,11,PB12,FLASH_CS,6 Discovery interface
-J10,12,PB13,FLASH_SCK,6 Discovery interface
-J10,13,PB14,FLASH_MISO,6 Discovery interface
-J10,14,PB15,FLASH_MOSI,6 Discovery interface
-J10,15,PB6,I2C_SCL,6 Discovery interface
-J10,16,PB7,I2C_SDA,6 Discovery interface
-J10,17,PA9,DBG_TX,6 Discovery interface
-J10,18,PA10,DBG_RX,6 Discovery interface
-J10,19,PE8,IN1,6 Discovery interface
-J10,20,PE9,IN2,6 Discovery interface
-J10,21,PE10,IN3,6 Discovery interface
-J10,22,PE11,IN4,6 Discovery interface
-J10,23,PE12,IN5,6 Discovery interface
-J10,24,PE13,IN6,6 Discovery interface
-J10,25,PE14,IN7,6 Discovery interface
-J10,26,PE15,IN8,6 Discovery interface
+J10,5,PE8,IN1,6 Discovery interface
+J10,6,PE9,IN2,6 Discovery interface
+J10,7,PE10,IN3,6 Discovery interface
+J10,8,PE11,IN4,6 Discovery interface
+J10,9,PE12,IN5,6 Discovery interface
+J10,10,PE13,IN6,6 Discovery interface
+J10,11,PE14,IN7,6 Discovery interface
+J10,12,PE15,IN8,6 Discovery interface
+J10,13,PA4,W5500_CS,6 Discovery interface
+J10,14,PA5,W5500_SCK,6 Discovery interface
+J10,15,PA6,W5500_MISO,6 Discovery interface
+J10,16,PA7,W5500_MOSI,6 Discovery interface
+J10,17,PC4,W5500_INT,6 Discovery interface
+J10,18,PC5,W5500_RST,6 Discovery interface
+J10,19,PB12,FLASH_CS,6 Discovery interface
+J10,20,PB13,FLASH_SCK,6 Discovery interface
+J10,21,PB14,FLASH_MISO,6 Discovery interface
+J10,22,PB15,FLASH_MOSI,6 Discovery interface
+J10,23,PB6,I2C_SCL,6 Discovery interface
+J10,24,PB7,I2C_SDA,6 Discovery interface
+J10,25,PA9,DBG_TX,6 Discovery interface
+J10,26,PA10,DBG_RX,6 Discovery interface
 J10,27,PC13,TAMPER,6 Discovery interface
 J10,28,PD0,BTN_FACTORY,6 Discovery interface
 J10,29,PD1,WDI,6 Discovery interface

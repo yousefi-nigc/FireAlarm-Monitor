@@ -105,9 +105,14 @@ part("J7", "UART header", "", "PinHeader_1x4", B,
 # ------------------------------------------------------- memory and MAC
 B = "4 Memory and MAC"
 part("U3", "W25Q64JVSSIQ", "W25Q64JVSSIQ", "SOIC-8_5.3mm", B,
-     {"1": ("/CS", "FLASH_CS"), "2": ("DO", "FLASH_MISO"), "3": ("/WP", "N_WP"), "4": ("GND", "GND"),
-      "5": ("DI", "FLASH_MOSI"), "6": ("CLK", "FLASH_SCK"), "7": ("/HOLD", "N_HOLD"), "8": ("VCC", "+3V3")})
-two("RF1", "10k", "", "0603", B, "+3V3", "FLASH_CS")
+     {"1": ("/CS", "FLASH_CS_D"), "2": ("DO", "FLASH_MISO_D"), "3": ("/WP", "N_WP"), "4": ("GND", "GND"),
+      "5": ("DI", "FLASH_MOSI_D"), "6": ("CLK", "FLASH_SCK_D"), "7": ("/HOLD", "N_HOLD"), "8": ("VCC", "+3V3")})
+# 33R series resistors damp ringing on the long jumper wires (bench lesson).
+# SCK/MOSI/CS: place at the J10 end; MISO: place at the chip end.
+for i, sig in enumerate(["SCK", "MOSI", "CS", "MISO"], 1):
+    two(f"RS{i}", "33R", "", "0603", B, f"FLASH_{sig}", f"FLASH_{sig}_D",
+        "near U3" if sig == "MISO" else "near J10")
+two("RF1", "10k", "", "0603", B, "+3V3", "FLASH_CS_D")
 two("RF2", "10k", "", "0603", B, "+3V3", "N_WP")
 two("RF3", "10k", "", "0603", B, "+3V3", "N_HOLD")
 two("CF1", "100nF", "", "0603", B, "+3V3", "GND")
@@ -121,20 +126,36 @@ two("C12", "100nF", "", "0603", B, "+3V3", "GND")
 # ------------------------------------------------------------------ W5500
 B = "5 Ethernet module"
 part("J9", "W5500 module socket", "Female header (per module)", "per module", B,
-     {"1": ("3V3", "+3V3"), "2": ("GND", "GND"), "3": ("SCLK", "W5500_SCK"), "4": ("MISO", "W5500_MISO"),
-      "5": ("MOSI", "W5500_MOSI"), "6": ("SCSn", "W5500_CS"), "7": ("INTn", "W5500_INT"), "8": ("RSTn", "W5500_RST")},
+     {"1": ("VCC", "W5500_VCC"), "2": ("GND", "GND"), "3": ("SCLK", "W5500_SCK_D"), "4": ("MISO", "W5500_MISO_D"),
+      "5": ("MOSI", "W5500_MOSI_D"), "6": ("SCSn", "W5500_CS_D"), "7": ("INTn", "W5500_INT"), "8": ("RSTn", "W5500_RST")},
      "PIN ORDER = YOUR MODULE: build footprint after buying it")
-two("RW1", "10k", "", "0603", B, "+3V3", "W5500_CS")
+# Module supply from the carrier's own 3.3 V (not the Discovery: its 3V rail dipped
+# and reset the W5500 on the bench). JP3 1-2 = 3.3 V (default, WIZ850io),
+# 2-3 = 5 V ONLY for modules with their own regulator.
+part("JP3", "Jumper 3p", "", "PinHeader_1x3", B,
+     {"1": ("3V3", "+3V3"), "2": ("C", "W5500_VCC"), "3": ("5V", "+5V")},
+     "1-2 (3.3V) default; 2-3 only for 5V modules")
+for i, sig in enumerate(["SCK", "MOSI", "CS", "MISO"], 1):
+    two(f"RS{4 + i}", "33R", "", "0603", B, f"W5500_{sig}", f"W5500_{sig}_D",
+        "near J9" if sig == "MISO" else "near J10")
+two("RW1", "10k", "", "0603", B, "+3V3", "W5500_CS_D")
 two("RW2", "10k", "", "0603", B, "+3V3", "W5500_INT")
 two("RW3", "10k", "", "0603", B, "+3V3", "W5500_RST")
-two("CW1", "10uF", "", "0805", B, "+3V3", "GND")
-two("CW2", "100nF", "", "0603", B, "+3V3", "GND")
+part("CW3", "100uF 6.3V Tantalum", "", "3528", B, {"+": ("+", "W5500_VCC"), "-": ("-", "GND")},
+     "bulk at the socket: W5500 draws ~130 mA peaks")
+two("CW1", "10uF", "", "0805", B, "W5500_VCC", "GND")
+two("CW2", "100nF", "", "0603", B, "W5500_VCC", "GND")
 
 # ------------------------------------------------- Discovery interface J10
 # 2x16 header; wire each pin to the Discovery pin printed on its silkscreen.
 DISCO = [
     ("DISCO_5V", "5V"), ("GND", "GND"),
     ("GND", "GND"), ("GND", "GND"),
+    # inputs first: they come from the top of the board (shortest path, no crossing)
+    ("IN1", "PE8"), ("IN2", "PE9"),
+    ("IN3", "PE10"), ("IN4", "PE11"),
+    ("IN5", "PE12"), ("IN6", "PE13"),
+    ("IN7", "PE14"), ("IN8", "PE15"),
     ("W5500_CS", "PA4"), ("W5500_SCK", "PA5"),
     ("W5500_MISO", "PA6"), ("W5500_MOSI", "PA7"),
     ("W5500_INT", "PC4"), ("W5500_RST", "PC5"),
@@ -142,10 +163,6 @@ DISCO = [
     ("FLASH_MISO", "PB14"), ("FLASH_MOSI", "PB15"),
     ("I2C_SCL", "PB6"), ("I2C_SDA", "PB7"),
     ("DBG_TX", "PA9"), ("DBG_RX", "PA10"),
-    ("IN1", "PE8"), ("IN2", "PE9"),
-    ("IN3", "PE10"), ("IN4", "PE11"),
-    ("IN5", "PE12"), ("IN6", "PE13"),
-    ("IN7", "PE14"), ("IN8", "PE15"),
     ("TAMPER", "PC13"), ("BTN_FACTORY", "PD0"),
     ("WDI", "PD1"), ("V24_SENSE", "PA0"),
     ("NRST", "NRST"), ("GND", "GND"),

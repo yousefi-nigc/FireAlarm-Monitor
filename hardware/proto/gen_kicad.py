@@ -75,6 +75,8 @@ def kicad_part(ref):
         return "Device:Polyfuse", "Fuse:Fuse_1812_4532Metric", two
     if ref.startswith("SW"):
         return "Switch:SW_Push", "Button_Switch_THT:SW_PUSH_6mm", two
+    if ref == "JP3":
+        return "Jumper:Jumper_3_Open", "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical", None
     if ref.startswith("JP"):
         return "Jumper:Jumper_2_Open", "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", two
     if ref.startswith("H"):
@@ -151,7 +153,7 @@ class Sheet:
         self.libs[lib_id] = sym
         props = {kl.unq(p[1]): p for p in sym if isinstance(p, list) and p[0] == "property"}
         lines = [f'(symbol (lib_id {q(lib_id)}) (at {f(x)} {f(y)} {rot}) (unit 1) (exclude_from_sim no) '
-                 f'(in_bom {"no" if power else "yes"}) (on_board {"no" if power else "yes"}) (dnp no) '
+                 f'(in_bom {"no" if power or ref.startswith("H") else "yes"}) (on_board {"no" if power else "yes"}) (dnp no) '
                  f'(uuid {q(U(self.name, "sym", ref))})']
         for key, val in (("Reference", ref), ("Value", value), ("Footprint", fp), ("Datasheet", "~"),
                          ("Description", "")):
@@ -305,18 +307,24 @@ def build():
 
     s = Sheet("Memory_MAC", "4_Memory_MAC.kicad_sch", "Serial flash W25Q64 and MAC EEPROM 24AA02E48", 5)
     notes(s, ["U3 and U4 pinouts verified against the KiCad library. EEPROM I2C 0x50, MAC at 0xFA-0xFF.",
-              "U3 symbol is W25Q32JVSS (same SOIC-8 pinout); fit W25Q64JVSSIQ."])
+              "U3 symbol is W25Q32JVSS (same SOIC-8 pinout); fit W25Q64JVSSIQ.",
+              "RS1-RS3 (SCK, MOSI, CS) near J10, RS4 (MISO) near U3: 33R damping for the jumper wires."])
     s.part("U3", 50.8, 86.36)
     row(s, ["RF1", "RF2", "RF3", "CF1"], 109.22, 76.2)
+    row(s, ["RS1", "RS2", "RS3", "RS4"], 109.22, 121.92)
     s.part("U4", 50.8, 177.8)
     row(s, ["R7", "R8", "C12"], 109.22, 170.18)
     sheets.append(s)
 
     s = Sheet("Ethernet", "5_Ethernet.kicad_sch", "Socket for a W5500 module (WIZ850io or equivalent)", 6)
     notes(s, ["J9 pin ORDER = YOUR MODULE: buy the module first, then edit J9 pins and its footprint.",
-              "CW1/CW2 close to the socket. Short SPI traces, away from L1."])
+              "CW1/CW2/CW3 close to the socket. Short SPI traces, away from L1.",
+              "JP3: 1-2 = 3.3 V (default, WIZ850io). 2-3 = 5 V ONLY for modules with their own regulator.",
+              "RS5-RS7 (SCK, MOSI, CS) near J10, RS8 (MISO) near J9: 33R damping for the jumper wires."])
     s.part("J9", 45.72, 101.6)
-    row(s, ["RW1", "RW2", "RW3", "CW1", "CW2"], 101.6, 86.36)
+    row(s, ["RW1", "RW2", "RW3", "CW3", "CW1", "CW2"], 101.6, 86.36)
+    row(s, ["RS5", "RS6", "RS7", "RS8"], 101.6, 132.08)
+    s.part("JP3", 101.6, 175.26, rot=0)
     sheets.append(s)
 
     s = Sheet("Discovery", "6_Discovery.kicad_sch", "J10: jumper wires to the STM32F4DISCOVERY", 7)
@@ -364,8 +372,13 @@ def write_root(sheets):
            '\n\t(sheet_instances (path "/" (page "1")))\n)\n')
     with open(os.path.join(OUT, PROJECT + ".kicad_sch"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(txt)
-    pro = {"meta": {"filename": PROJECT + ".kicad_pro", "version": 1},
-           "sheets": [[ROOT_UUID, "Root"]] + [[s.uuid, s.name] for s in sheets]}
+    pro_path = os.path.join(OUT, PROJECT + ".kicad_pro")
+    pro = {}
+    if os.path.exists(pro_path):          # keep the board settings written by gen_pcb.py
+        with open(pro_path, encoding="utf-8") as fh:
+            pro = json.load(fh)
+    pro["meta"] = {"filename": PROJECT + ".kicad_pro", "version": 1}
+    pro["sheets"] = [[ROOT_UUID, "Root"]] + [[s.uuid, s.name] for s in sheets]
     with open(os.path.join(OUT, PROJECT + ".kicad_pro"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(pro, fh, indent=2)
 

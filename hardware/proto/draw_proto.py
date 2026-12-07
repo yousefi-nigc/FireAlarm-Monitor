@@ -199,10 +199,11 @@ def sheet3(d):
 def sheet4(d):
     frame(d, 4, "Serial flash W25Q64 and MAC address EEPROM 24AA02E48", [
         "U4: CHECK SOT-23-5 pin order against the Microchip 24AA02E48 datasheet.",
-        "Flash /WP and /HOLD pulled high. EEPROM I2C address 0x50, MAC at 0xFA-0xFF."])
+        "Flash /WP and /HOLD pulled high. EEPROM I2C address 0x50, MAC at 0xFA-0xFF.",
+        "RS1-RS3 (33R) near J10, RS4 near U3: damping for the jumper wires."])
     ic(d, "U3", 2, -5, {"1": "left", "6": "left", "5": "left", "3": "left", "7": "left",
                         "2": "right", "8": "left", "4": "bottom"})
-    grid(d, ["RF1", "RF2", "RF3", "CF1"], 15, -3)
+    grid(d, ["RF1", "RF2", "RF3", "CF1", "RS1", "RS2", "RS3", "RS4"], 15, -3)
     ic(d, "U4", 2, -16, {"1": "left", "3": "left", "4": "left", "2": "bottom", "5": "right"})
     grid(d, ["R7", "R8", "C12"], 15, -15)
 
@@ -210,9 +211,12 @@ def sheet4(d):
 def sheet5(d):
     frame(d, 5, "Ethernet: socket for a W5500 module (WIZ850io or equivalent)", [
         "J9 pin ORDER = YOUR MODULE. Buy the module first, then build this footprint from it.",
-        "CW1/CW2 close to the socket. Short SPI traces, away from the buck inductor L1."])
+        "CW1/CW2/CW3 close to the socket. Short SPI traces, away from the buck inductor L1.",
+        "JP3: 1-2 = 3.3 V (default, WIZ850io); 2-3 = 5 V ONLY for modules with their own regulator.",
+        "RS5-RS7 (33R) near J10, RS8 near J9: damping for the jumper wires."])
     ic(d, "J9", 2, -13, {str(i): "right" for i in range(1, 9)})
-    grid(d, ["RW1", "RW2", "RW3", "CW1", "CW2"], 15, -3)
+    grid(d, ["RW1", "RW2", "RW3", "CW3", "CW1", "CW2", "RS5", "RS6", "RS7", "RS8"], 15, -3)
+    ic(d, "JP3", 15, -20, {"1": "left", "2": "bottom", "3": "right"})
 
 
 def sheet6(d):

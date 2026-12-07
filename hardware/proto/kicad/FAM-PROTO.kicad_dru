@@ -1,0 +1,6 @@
+(version 1)
+# docs/06 section 5: the field side of the inputs (terminals, R101-108,
+# D101-108, LED101-108, opto pins 1-2) keeps 3 mm from everything else.
+(rule "input isolation 3 mm"
+  (constraint clearance (min 3mm))
+  (condition "A.hasNetclass('Field') && !B.hasNetclass('Field')"))

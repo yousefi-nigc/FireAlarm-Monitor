@@ -42,11 +42,17 @@ Sheet,Qty,Designators,Value,Part number,Footprint,Notes
 4 Memory and MAC,2,C12 CF1,100nF,,0603,
 4 Memory and MAC,3,RF1 RF2 RF3,10k,,0603,
 4 Memory and MAC,1,U4,24AA02E48T-I/OT,24AA02E48T-I/OT,SOT-23-5,CHECK pinout in Microchip datasheet
+4 Memory and MAC,3,RS1 RS2 RS3,33R,,0603,near J10
+4 Memory and MAC,1,RS4,33R,,0603,near U3
 4 Memory and MAC,2,R7 R8,4.7k,,0603,
 4 Memory and MAC,1,U3,W25Q64JVSSIQ,W25Q64JVSSIQ,SOIC-8_5.3mm,
 5 Ethernet module,1,CW2,100nF,,0603,
+5 Ethernet module,1,CW3,100uF 6.3V Tantalum,,3528,bulk at the socket: W5500 draws ~130 mA peaks
 5 Ethernet module,3,RW1 RW2 RW3,10k,,0603,
 5 Ethernet module,1,CW1,10uF,,0805,
+5 Ethernet module,3,RS5 RS6 RS7,33R,,0603,near J10
+5 Ethernet module,1,RS8,33R,,0603,near J9
+5 Ethernet module,1,JP3,Jumper 3p,,PinHeader_1x3,1-2 (3.3V) default; 2-3 only for 5V modules
 5 Ethernet module,1,J9,W5500 module socket,Female header (per module),per module,PIN ORDER = YOUR MODULE: build footprint after buying it
 6 Discovery interface,1,J10,To STM32F4DISCOVERY,Pin header 2x16 2.54mm,PinHeader_2x16,jumper wires to the Discovery pins
 

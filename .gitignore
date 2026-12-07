@@ -27,6 +27,12 @@ Project Logs for */
 *-backups/
 *.kicad_prl
 fp-info-cache
+# check reports and the unzipped Gerbers (the zip is kept)
+hardware/proto/kicad/drc.json
+hardware/pcb/gerbers/
+hardware/proto/logs/
+hardware/proto/kicad/*.dsn
+hardware/proto/kicad/*.ses
 
 # OS
 Thumbs.db

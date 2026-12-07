@@ -248,23 +248,22 @@ U4,2,VSS,GND,4 Memory and MAC
 U4,3,SDA,I2C_SDA,4 Memory and MAC
 U4,4,VCC,+3V3,4 Memory and MAC
 U4,5,NC,(not connected),4 Memory and MAC
-CW1,1,1,W5500_VCC,5 Ethernet module
+CW1,1,1,+5V,5 Ethernet module
 CW1,2,2,GND,5 Ethernet module
-CW2,1,1,W5500_VCC,5 Ethernet module
+CW2,1,1,+5V,5 Ethernet module
 CW2,2,2,GND,5 Ethernet module
-CW3,+,+,W5500_VCC,5 Ethernet module
+CW3,+,+,+5V,5 Ethernet module
 CW3,-,-,GND,5 Ethernet module
-J9,1,VCC,W5500_VCC,5 Ethernet module
+J9,1,SCLK,W5500_SCK_D,5 Ethernet module
 J9,2,GND,GND,5 Ethernet module
-J9,3,SCLK,W5500_SCK_D,5 Ethernet module
-J9,4,MISO,W5500_MISO_D,5 Ethernet module
+J9,3,SCS,W5500_CS_D,5 Ethernet module
+J9,4,INT,W5500_INT,5 Ethernet module
 J9,5,MOSI,W5500_MOSI_D,5 Ethernet module
-J9,6,SCSn,W5500_CS_D,5 Ethernet module
-J9,7,INTn,W5500_INT,5 Ethernet module
-J9,8,RSTn,W5500_RST,5 Ethernet module
-JP3,1,3V3,+3V3,5 Ethernet module
-JP3,2,C,W5500_VCC,5 Ethernet module
-JP3,3,5V,+5V,5 Ethernet module
+J9,6,RST,W5500_RST,5 Ethernet module
+J9,7,MISO,W5500_MISO_D,5 Ethernet module
+J9,8,GND,GND,5 Ethernet module
+J9,9,3.3V,(not connected),5 Ethernet module
+J9,10,5V,+5V,5 Ethernet module
 RS5,1,1,W5500_SCK,5 Ethernet module
 RS5,2,2,W5500_SCK_D,5 Ethernet module
 RS6,1,1,W5500_MOSI,5 Ethernet module

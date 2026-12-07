@@ -52,8 +52,7 @@ Sheet,Qty,Designators,Value,Part number,Footprint,Notes
 5 Ethernet module,1,CW1,10uF,,0805,
 5 Ethernet module,3,RS5 RS6 RS7,33R,,0603,near J10
 5 Ethernet module,1,RS8,33R,,0603,near J9
-5 Ethernet module,1,JP3,Jumper 3p,,PinHeader_1x3,1-2 (3.3V) default; 2-3 only for 5V modules
-5 Ethernet module,1,J9,W5500 module socket,Female header (per module),per module,PIN ORDER = YOUR MODULE: build footprint after buying it
+5 Ethernet module,1,J9,W5500 module header,Pin header 2x5 2.54mm,PinHeader_2x05,order of the user's module; 3.3V pin open
 6 Discovery interface,1,J10,To STM32F4DISCOVERY,Pin header 2x16 2.54mm,PinHeader_2x16,jumper wires to the Discovery pins
 
 Modules and tools to buy,,,,,,

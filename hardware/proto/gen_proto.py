@@ -125,26 +125,29 @@ two("C12", "100nF", "", "0603", B, "+3V3", "GND")
 
 # ------------------------------------------------------------------ W5500
 B = "5 Ethernet module"
-part("J9", "W5500 module socket", "Female header (per module)", "per module", B,
-     {"1": ("VCC", "W5500_VCC"), "2": ("GND", "GND"), "3": ("SCLK", "W5500_SCK_D"), "4": ("MISO", "W5500_MISO_D"),
-      "5": ("MOSI", "W5500_MOSI_D"), "6": ("SCSn", "W5500_CS_D"), "7": ("INTn", "W5500_INT"), "8": ("RSTn", "W5500_RST")},
-     "PIN ORDER = YOUR MODULE: build footprint after buying it")
-# Module supply from the carrier's own 3.3 V (not the Discovery: its 3V rail dipped
-# and reset the W5500 on the bench). JP3 1-2 = 3.3 V (default, WIZ850io),
-# 2-3 = 5 V ONLY for modules with their own regulator.
-part("JP3", "Jumper 3p", "", "PinHeader_1x3", B,
-     {"1": ("3V3", "+3V3"), "2": ("C", "W5500_VCC"), "3": ("5V", "+5V")},
-     "1-2 (3.3V) default; 2-3 only for 5V modules")
+# Pin order read from the user's module (blue "W5500 module", 2x5 header P1,
+# AMS1117 on board, back silkscreen; pin 1 = square pad):
+#   1 SCLK  2 GND   3 SCS  4 INT   5 MOSI  6 RST   7 MISO  8 GND   9 3.3V  10 5V
+# J9 is a 2x5 male header with every pin name printed next to it, so the module
+# can be wired by name (dupont wires) or with a straight 10-way IDC cable.
+# Module supply: 5 V from the carrier's own 5 V rail (its own regulator makes
+# 3.3 V; on the bench it was only stable on 5 V).  Its 3.3V pin is left open so
+# two regulators never fight.
+part("J9", "W5500 module header", "Pin header 2x5 2.54mm", "PinHeader_2x05", B,
+     {"1": ("SCLK", "W5500_SCK_D"), "2": ("GND", "GND"), "3": ("SCS", "W5500_CS_D"), "4": ("INT", "W5500_INT"),
+      "5": ("MOSI", "W5500_MOSI_D"), "6": ("RST", "W5500_RST"), "7": ("MISO", "W5500_MISO_D"), "8": ("GND", "GND"),
+      "9": ("3.3V", ""), "10": ("5V", "+5V")},
+     "order of the user's module; 3.3V pin open")
 for i, sig in enumerate(["SCK", "MOSI", "CS", "MISO"], 1):
     two(f"RS{4 + i}", "33R", "", "0603", B, f"W5500_{sig}", f"W5500_{sig}_D",
         "near J9" if sig == "MISO" else "near J10")
 two("RW1", "10k", "", "0603", B, "+3V3", "W5500_CS_D")
 two("RW2", "10k", "", "0603", B, "+3V3", "W5500_INT")
 two("RW3", "10k", "", "0603", B, "+3V3", "W5500_RST")
-part("CW3", "100uF 6.3V Tantalum", "", "3528", B, {"+": ("+", "W5500_VCC"), "-": ("-", "GND")},
+part("CW3", "100uF 6.3V Tantalum", "", "3528", B, {"+": ("+", "+5V"), "-": ("-", "GND")},
      "bulk at the socket: W5500 draws ~130 mA peaks")
-two("CW1", "10uF", "", "0805", B, "W5500_VCC", "GND")
-two("CW2", "100nF", "", "0603", B, "W5500_VCC", "GND")
+two("CW1", "10uF", "", "0805", B, "+5V", "GND")
+two("CW2", "100nF", "", "0603", B, "+5V", "GND")
 
 # ------------------------------------------------- Discovery interface J10
 # 2x16 header; wire each pin to the Discovery pin printed on its silkscreen.

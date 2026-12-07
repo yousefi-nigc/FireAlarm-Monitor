@@ -19,7 +19,9 @@ Steps:
 Then run check_pcb.py (DRC + parity + Gerbers).
 """
 import json
+import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,7 +47,7 @@ Y0 = 6.2                     # input terminal pad row
 FIELD_LIMIT = 28.5           # no GND plane above this line (input isolation)
 
 # ---------------------------------------------------------------- net classes
-POWER = ["GND", "+5V", "+3V3", "W5500_VCC", "DISCO_5V"]
+POWER = ["GND", "+5V", "+3V3", "DISCO_5V"]
 HV24 = ["+24V_IN", "N_F1", "+24V_P", "N_SW"]
 FIELD_PATTERNS = ["IN?+", "IN?-", "N_A?", "N_K?"]
 
@@ -100,9 +102,9 @@ PLACE.update({
     "CF1": (59.5, 85.0, 90), "RS4": (61.5, 85.0, 90),
     "U4": (67.0, 79.0, 0), "R7": (64.5, 84.0, 90), "R8": (66.5, 84.0, 90), "C12": (68.5, 84.0, 90),
     # W5500 module socket along the bottom edge
-    "J9": (52.0, 95.5, 90), "JP3": (75.0, 95.5, 90),
-    "CW3": (55.0, 90.5, 0), "CW1": (60.0, 90.5, 0), "CW2": (63.5, 90.5, 0),
-    "RW1": (66.5, 90.5, 0), "RW2": (70.0, 90.5, 0), "RW3": (73.5, 90.5, 0), "RS8": (77.5, 90.5, 0),
+    "J9": (54.0, 97.0, 90),
+    "CW3": (55.0, 90.0, 0), "CW1": (60.0, 90.0, 0), "CW2": (63.5, 90.0, 0),
+    "RW1": (66.5, 90.0, 0), "RW2": (70.0, 90.0, 0), "RW3": (73.5, 90.0, 0), "RS8": (77.5, 90.0, 0),
     # SPI damping resistors at the J10 end
     "RS5": (78.0, 66.5, 0), "RS6": (78.0, 68.5, 0), "RS7": (78.0, 70.5, 0),
     "RS1": (78.0, 73.0, 0), "RS2": (78.0, 75.0, 0), "RS3": (78.0, 77.0, 0),
@@ -179,7 +181,8 @@ class Builder:
             by_pad = {}
             for our, (pname, net) in pins.items():
                 num = pinmap[our] if pinmap else our
-                by_pad[num] = net or f"unconnected-({ref}-{pname}-Pad{num})"    # KiCad's name
+                kname = f"Pin_{num}" if ref.startswith("J") else pname   # generic Conn_ symbols
+                by_pad[num] = net or f"unconnected-({ref}-{kname}-Pad{num})"    # KiCad's name
             for pad in fp.Pads():
                 net = by_pad.get(pad.GetNumber())
                 if net:
@@ -262,9 +265,10 @@ class Builder:
         self.text("FACTORY", 29.25, 94.6, 0.8)
         for k, s in enumerate(["3V3", "TX", "RX", "GND"]):
             self.text(s, 44.2, 80.0 + 2.54 * k, 0.7, -1)
-        self.text("3V3", 75.0, 93.4, 0.7)
-        self.text("5V", 80.08, 93.4, 0.7)
-        self.text("J9 W5500: check pin order", 50.5, 93.0, 0.7, -1)
+        self.text("W5500", 52.0, 95.73, 0.8, 1)
+        for pin, (pname, net) in P["J9"][4].items():
+            x, y = self.pad("J9", pin)
+            self.text(pname, x, y + 1.9 if int(pin) % 2 else y - 1.9, 0.6)
         self.text("FAM-PROTO v0.1", 65.0, 72.2, 1.2)
         self.text("FireAlarm-Monitor", 65.0, 74.2, 0.8)
         for pin, (pname, net) in P["J10"][4].items():
@@ -286,6 +290,11 @@ class Builder:
 
         def hit(a, b):
             return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+        def gap(a, b):                       # distance between two boxes (0 if they touch)
+            dx = max(b[0] - a[2], a[0] - b[2], 0)
+            dy = max(b[1] - a[3], a[1] - b[3], 0)
+            return math.hypot(dx, dy)
 
         pads = [box(p, 0.2) for fp in self.fps.values() for p in fp.Pads()]
         holes = [box(fp, 0.0) for r, fp in self.fps.items() if r.startswith("H")]
@@ -319,7 +328,9 @@ class Builder:
                 b = box(t)
                 inside = edge[0] <= b[0] and edge[1] <= b[1] and b[2] <= edge[2] and b[3] <= edge[3]
                 others = [v for k, v in bodies.items() if k != ref]
-                if inside and not any(hit(b, o) for o in pads + holes + texts + others):
+                own = gap(b, bodies[ref])            # the name must sit nearer its own part
+                near = all(gap(b, o) > own + 0.3 for o in others)
+                if inside and near and not any(hit(b, o) for o in pads + holes + texts + others):
                     texts.append(b)
                     break
             else:
@@ -350,6 +361,86 @@ def zone(board, net, layer, pts, priority=0):
 
 
 PLANE = [(0.5, FIELD_LIMIT), (W - 0.5, FIELD_LIMIT), (W - 0.5, H - 0.5), (0.5, H - 0.5)]
+
+
+def gnd_groups(board):
+    """Fill islands of the GND pours, grouped by what joins them (vias, THT pads,
+    tracks, SMD pads). Returns a list of groups; each group is [(layer, outline)]."""
+    isl = []
+    for z in board.Zones():
+        if z.GetNetname() == "GND":
+            ps = z.GetFilledPolysList(z.GetLayer())
+            isl += [(z.GetLayer(), ps.Outline(i)) for i in range(ps.OutlineCount())]
+    par = list(range(len(isl)))
+
+    def root(k):
+        while par[k] != k:
+            k = par[k]
+        return k
+
+    def join(pts, layers):
+        hit = [k for k, (l, ch) in enumerate(isl) if l in layers and any(ch.PointInside(p) for p in pts)]
+        for k in hit[1:]:
+            par[root(k)] = root(hit[0])
+
+    both = (pcbnew.F_Cu, pcbnew.B_Cu)
+    for t in board.GetTracks():
+        if t.GetNetname() == "GND":
+            if t.GetClass() == "PCB_VIA":
+                join([t.GetPosition()], both)
+            else:
+                join([t.GetStart(), t.GetEnd()], (t.GetLayer(),))
+    for f in board.GetFootprints():
+        for p in f.Pads():
+            if p.GetNetname() == "GND":
+                join([p.GetPosition()], both if p.GetAttribute() == pcbnew.PAD_ATTRIB_PTH else (f.GetLayer(),))
+    groups = {}
+    for k, item in enumerate(isl):
+        groups.setdefault(root(k), []).append(item)
+    return list(groups.values())
+
+
+def stitch_islands(board):
+    """Routing can cut the GND pours into pieces that touch only SMD pads. Join every
+    piece to the main GND copper with a via placed where both layers have GND fill."""
+    r = mm(0.65)                    # via radius 0.3 + room; the fill already keeps the clearance
+    ring = [(0, 0)] + [(int(r * math.cos(k * math.pi / 8)), int(r * math.sin(k * math.pi / 8))) for k in range(16)]
+
+    def inside(ch, x, y):
+        return all(ch.PointInside(pcbnew.VECTOR2I(x + dx, y + dy)) for dx, dy in ring)
+
+    added = 0
+    for _ in range(10):
+        groups = sorted(gnd_groups(board), key=lambda g: -sum(ch.Area() for _, ch in g))
+        main, progress = groups[0], False
+        for g in groups[1:]:
+            spot = None
+            for l, ch in g:
+                others = [c for ml, c in main if ml != l]
+                bb = ch.BBox()
+                for x in range(bb.GetLeft(), bb.GetRight(), mm(0.1)):
+                    for y in range(bb.GetTop(), bb.GetBottom(), mm(0.1)):
+                        if inside(ch, x, y) and any(inside(c, x, y) for c in others):
+                            spot = (x, y)
+                            break
+                    if spot:
+                        break
+                if spot:
+                    break
+            if spot:
+                v = pcbnew.PCB_VIA(board)
+                v.SetPosition(pcbnew.VECTOR2I(*spot))
+                v.SetWidth(mm(0.6))
+                v.SetDrill(mm(0.3))
+                v.SetNet(board.FindNet("GND"))
+                board.Add(v)
+                added += 1
+                progress = True
+                break                       # refill, regroup
+        if not progress:
+            break
+        pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    print("GND stitching vias added:", added, "| GND copper groups left:", len(gnd_groups(board)))
 
 
 def add_zones(board, layers=(pcbnew.B_Cu, pcbnew.F_Cu)):
@@ -424,6 +515,12 @@ def autoroute(board):
     if os.path.exists(ses):
         os.remove(ses)
     assert pcbnew.ExportSpecctraDSN(board, dsn), "DSN export failed"
+    # Freerouting rounds a little under the limit (0.1987 mm for 0.2): give it 3 % more room.
+    with open(dsn, encoding="utf-8") as fh:
+        text = fh.read()
+    text = re.sub(r"\(clearance ([\d.]+)", lambda m: f"(clearance {float(m.group(1)) * 1.03:.1f}", text)
+    with open(dsn, "w", encoding="utf-8") as fh:
+        fh.write(text)
     print("Freerouting ...", flush=True)
     r = subprocess.run([java(), "-jar", FREEROUTING, "-de", dsn, "-do", ses, "-mp", "60", "-l", "en"],
                        capture_output=True, text=True, timeout=1800)
@@ -463,6 +560,7 @@ def main():
         for z in board.Zones():
             z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+        stitch_islands(board)
         pcbnew.SaveBoard(PCB, board)
         print("zones refilled in", PCB)
         return
@@ -492,6 +590,7 @@ def main():
     autoroute(board)
     add_zones(board, (pcbnew.F_Cu,))
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    stitch_islands(board)
     pcbnew.SaveBoard(PCB, board)
     print("wrote", PCB)
 

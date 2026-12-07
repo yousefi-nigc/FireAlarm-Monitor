@@ -98,7 +98,7 @@ def kicad_part(ref):
         "J4": ("Connector:Screw_Terminal_01x08",
                "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-8-5.08_1x08_P5.08mm_Horizontal"),
         "J7": ("Connector_Generic:Conn_01x04", "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"),
-        "J9": ("Connector_Generic:Conn_01x08", "Connector_PinSocket_2.54mm:PinSocket_1x08_P2.54mm_Vertical"),
+        "J9": ("Connector_Generic:Conn_02x05_Odd_Even", "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical"),
         "J10": ("Connector_Generic:Conn_02x16_Odd_Even", "Connector_PinHeader_2.54mm:PinHeader_2x16_P2.54mm_Vertical"),
     }
     lid, fpn = ics[ref]
@@ -316,15 +316,14 @@ def build():
     row(s, ["R7", "R8", "C12"], 109.22, 170.18)
     sheets.append(s)
 
-    s = Sheet("Ethernet", "5_Ethernet.kicad_sch", "Socket for a W5500 module (WIZ850io or equivalent)", 6)
-    notes(s, ["J9 pin ORDER = YOUR MODULE: buy the module first, then edit J9 pins and its footprint.",
-              "CW1/CW2/CW3 close to the socket. Short SPI traces, away from L1.",
-              "JP3: 1-2 = 3.3 V (default, WIZ850io). 2-3 = 5 V ONLY for modules with their own regulator.",
+    s = Sheet("Ethernet", "5_Ethernet.kicad_sch", "Header for the W5500 module (2x5, own 3.3 V regulator)", 6)
+    notes(s, ["J9 = pin order of the user's module (2x5, pin 1 square): SCLK GND SCS INT MOSI RST MISO GND 3.3V 5V.",
+              "Module powered from +5V (its own AMS1117 makes 3.3 V); its 3.3V pin is left open.",
+              "CW1/CW2/CW3 close to the header. Short SPI traces, away from L1.",
               "RS5-RS7 (SCK, MOSI, CS) near J10, RS8 (MISO) near J9: 33R damping for the jumper wires."])
     s.part("J9", 45.72, 101.6)
     row(s, ["RW1", "RW2", "RW3", "CW3", "CW1", "CW2"], 101.6, 86.36)
     row(s, ["RS5", "RS6", "RS7", "RS8"], 101.6, 132.08)
-    s.part("JP3", 101.6, 175.26, rot=0)
     sheets.append(s)
 
     s = Sheet("Discovery", "6_Discovery.kicad_sch", "J10: jumper wires to the STM32F4DISCOVERY", 7)

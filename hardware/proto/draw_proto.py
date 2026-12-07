@@ -209,14 +209,13 @@ def sheet4(d):
 
 
 def sheet5(d):
-    frame(d, 5, "Ethernet: socket for a W5500 module (WIZ850io or equivalent)", [
-        "J9 pin ORDER = YOUR MODULE. Buy the module first, then build this footprint from it.",
-        "CW1/CW2/CW3 close to the socket. Short SPI traces, away from the buck inductor L1.",
-        "JP3: 1-2 = 3.3 V (default, WIZ850io); 2-3 = 5 V ONLY for modules with their own regulator.",
+    frame(d, 5, "Ethernet: header for the W5500 module (2x5, own 3.3 V regulator)", [
+        "J9 = pin order of the user's module (2x5): SCLK GND SCS INT MOSI RST MISO GND 3.3V 5V.",
+        "Module powered from +5V (its own AMS1117 makes 3.3 V); its 3.3V pin is left open.",
+        "CW1/CW2/CW3 close to the header. Short SPI traces, away from the buck inductor L1.",
         "RS5-RS7 (33R) near J10, RS8 near J9: damping for the jumper wires."])
-    ic(d, "J9", 2, -13, {str(i): "right" for i in range(1, 9)})
+    ic(d, "J9", 2, -13, {str(i): "right" for i in range(1, 11)})
     grid(d, ["RW1", "RW2", "RW3", "CW3", "CW1", "CW2", "RS5", "RS6", "RS7", "RS8"], 15, -3)
-    ic(d, "JP3", 15, -20, {"1": "left", "2": "bottom", "3": "right"})
 
 
 def sheet6(d):

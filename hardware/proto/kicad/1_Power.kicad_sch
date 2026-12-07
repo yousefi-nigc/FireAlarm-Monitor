@@ -2389,7 +2389,7 @@
 	)
 	(symbol (lib_id "Device:R") (at 170.18 200.66 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "e56073b6-709b-53c9-adfd-14b3387d59e5")
 	(property "Reference" "R4" (at 173.99 199.39 0) (effects (font (size 1.27 1.27)) (justify left)))
-	(property "Value" "1k" (at 173.99 201.93 0) (effects (font (size 1.27 1.27)) (justify left)))
+	(property "Value" "330R" (at 173.99 201.93 0) (effects (font (size 1.27 1.27)) (justify left)))
 	(property "Footprint" "Resistor_SMD:R_0603_1608Metric" (at 168.402 200.66 0) (effects (font (size 1.27 1.27)) (hide yes)))
 	(property "Datasheet" "~" (at 170.18 200.66 0) (effects (font (size 1.27 1.27)) (hide yes)))
 	(property "Description" "" (at 170.18 200.66 0) (effects (font (size 1.27 1.27)) (hide yes)))

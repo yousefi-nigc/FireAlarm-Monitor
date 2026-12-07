@@ -16843,7 +16843,7 @@
 				)
 			)
 		)
-		(property "Value" "1k"
+		(property "Value" "330R"
 			(at 0 1.43 90)
 			(layer "F.Fab")
 			(uuid "9534020c-2a74-479f-9a2b-51ccf1fd275c")

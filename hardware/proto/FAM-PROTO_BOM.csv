@@ -7,10 +7,10 @@ Sheet,Qty,Designators,Value,Part number,Footprint,Notes
 1 Power,1,R31,10k,,0603,
 1 Power,1,R2,10k 1%,,0603,
 1 Power,1,C7,10uF 10V,,0805,
-1 Power,1,R4,1k,,0603,
 1 Power,1,C2,2.2uF 100V X7R,,1210,
 1 Power,1,C8,22uF 10V Tantalum,,3528,tantalum: LDO stability
 1 Power,2,C5 C6,22uF 10V X7R,,1206,
+1 Power,1,R4,330R,,0603,green LED Vf 2.8V: ~1.5 mA
 1 Power,1,L1,33uH >=1A,,IND_5x5,
 1 Power,1,R1,56.2k 1%,,0603,
 1 Power,1,U6,AMS1117-3.3,AMS1117-3.3,SOT-223,tab = pin 2 (footprint SOT-223-3_TabPin2)

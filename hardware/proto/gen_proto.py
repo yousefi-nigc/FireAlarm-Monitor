@@ -53,7 +53,7 @@ part("U6", "AMS1117-3.3", "AMS1117-3.3", "SOT-223", B,
 two("C7", "10uF 10V", "", "0805", B, "+5V", "GND")
 part("C8", "22uF 10V Tantalum", "", "3528", B, {"+": ("+", "+3V3"), "-": ("-", "GND")}, "tantalum: LDO stability")
 two("C9", "100nF", "", "0603", B, "+3V3", "GND")
-two("R4", "1k", "", "0603", B, "+3V3", "N_LEDPWR")
+two("R4", "330R", "", "0603", B, "+3V3", "N_LEDPWR", "green LED Vf 2.8V: ~1.5 mA")
 part("LED1", "Green", "", "LED_0805", B, {"A": ("A", "N_LEDPWR"), "K": ("K", "GND")}, "PWR")
 two("R30", "100k", "", "0603", B, "+24V_P", "V24_SENSE")
 two("R31", "10k", "", "0603", B, "V24_SENSE", "GND")
